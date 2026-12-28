@@ -1,18 +1,18 @@
-# Simulation Platform frontend
+# Mr. Chairman
 
-React + TypeScript foundation for the Simulation Platform. Uses real backend routes; full gameplay is intentionally deferred.
+Principia College classroom pilot. Pair this branch with [the backend migration](https://github.com/nanasarf/Mr-Chairman-backend/pull/1) and apply its PostgreSQL migration to a test database first. Existing accounts and classroom codes carry over. The professor workspace uses the existing Instructor policy.
 
-```powershell
-npm ci
-npm run dev
-npm test
-npm run build
-```
+## Run
 
-Node 22 is used for verification. Copy `.env.example` to `.env.local` if the backend proxy target differs from `http://localhost:5070`. The backend and database must be running separately. Production serves `dist/` with SPA fallback and proxies `/api` and `/hubs` to the backend, including WebSocket upgrades.
+Use Node 22 or 24. Run `npm ci`, set `API_PROXY_TARGET` to the local backend (default http://localhost:5070), then run `npm run dev`. Serve the built site from the origin root and route /api and /hubs to the backend. Serve public media as static files. Use HTTPS outside localhost. No credentials belong in the frontend.
 
-Sign in with an existing Instructor or Student account, or register a Student account. An instructor must provision classroom/session membership. Open sessions using existing session IDs; the backend has no session or owned-scenario list APIs.
+## Before the Vote
 
-The current backend uses classroom codes and open-session admission, not session codes. Students join a classroom with its code, then join any open session from their home page; instructors open a session from its setup page.
+1. As a professor, create a classroom, approve a student and select the class under Episodes. Choose **Assign Before the Vote**.
+2. As the student, preview the trailer and chair the September, October and December 2007 meetings. The app records one rate and loan forecast per meeting. The October ballot includes the response to revised employment data.
+3. Reload after a vote to verify recovery. Compare your target rate with the historical Fed series. The printer and saver examples are classroom models. Practice from October stays in memory and never replaces the first run.
+4. Check the professor roster, then pause the assignment. Confirm that further writes fail and another class has no access. Pausing keeps existing results.
 
-See [frontend architecture and contract mismatches](docs/frontend-architecture.md). Complete milestone acceptance remains blocked by missing session model/capability/readiness/submission metadata and a backend market-projection privacy defect. The frontend does not guess or fabricate that context.
+## Verification
+
+Run `npm run test:episode` for all 64 rate paths and the frame message tests. Run `npm run build` and `npm test` before release. Legacy world and session sources and tests remain for migration work. They are no longer routed by the application. Phaser is a development dependency for those files. Older UI tests that assert retired routes need revision. This pilot has one episode and records decisions without assigning grades.
