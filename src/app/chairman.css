@@ -1,5 +1,5 @@
-:root { color-scheme:dark; --ink:#f9efe2; --paper:#0b0d12; --muted:#b5bdcc; --line:#393b46; }
-body,body .app-shell,body .workspace,body #main,body .sidebar,body .topbar,body .login-page,body .standalone {
+html:root { color-scheme:dark; --ink:#f9efe2; --paper:#0b0d12; --muted:#b5bdcc; --line:#393b46; }
+body,body .app-shell,body .workspace,body #main,body .sidebar,body .topbar,body .login-layout,body .standalone {
   background:#0b0d12; color:#faf2e7;
 }
 body :is(.menu-panel,.card,.state,.login-form,.workspace-chip,.menu-trigger,select,input,textarea) {
@@ -20,3 +20,9 @@ body #main:has(.chairman) {padding:0;max-width:none;width:100%}
 .chairman summary{cursor:pointer}
 .chairman iframe{display:block;border:0;width:100%;height:calc(100dvh - 145px);min-height:540px;background:#08090d}
 @media(prefers-reduced-motion:reduce){.chairman *{transition:none!important}}
+html:root,body .login-layout,body .login-form{background:#0b0d12}
+body .login-form :is(h2,p,a),body .standalone a,body .login-form label{color:#f6eadd}
+body .login-form .notice,body .standalone .notice{background:#202432;color:#fff1e3}
+body .login-form :is(input,button){border:1px solid #706458}
+body .login-form form button,body .button-link{background:#ffb981;color:#151117}
+body .login-form a{color:#ffc496;text-decoration:underline}
