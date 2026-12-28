@@ -1,3 +1,4 @@
+// @vitest-environment node
 import {sessionTransport} from './helpers';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiClient } from '../src/lib/api/client';

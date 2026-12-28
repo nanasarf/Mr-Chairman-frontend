@@ -2,7 +2,7 @@ import {afterEach,describe,expect,it,vi} from 'vitest';
 import {cleanup,render,screen,waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {RuntimeProvider} from '../src/app/runtime';
-import {AppRoutes} from '../src/app/router';
+import {AppRoutes} from './legacy-router';
 import {ApiClient} from '../src/lib/api/client';
 import {AuthSession} from '../src/lib/auth/session';
 import {createQueryClient} from '../src/lib/api/query';
