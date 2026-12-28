@@ -100,17 +100,14 @@ export function Shell() {
   const navItems = useMemo(() => {
     if (workspace === "Student") {
       return [
-        { to: "/student", label: "Overview", end: true },
+        { to: "/student", label: "Episodes", end: true },
         { to: "/student/classrooms", label: "Classrooms" },
-        { to: "/student/sessions", label: "My Sessions" },
       ];
     }
 
     return [
-      { to: "/instructor", label: "Overview", end: true },
+      { to: "/instructor", label: "Episodes", end: true },
       { to: "/instructor/classrooms", label: "Classrooms" },
-      { to: "/instructor/scenarios", label: "Scenarios" },
-      { to: "/instructor/sessions", label: "Live sessions" },
     ];
   }, [workspace]);
 
@@ -146,7 +143,7 @@ export function Shell() {
       <div className={`app-shell ${openMenu ? "menu-open" : ""}`}>
         <header className="topbar">
           <Link className="brand" to="/">
-            MODEL<span aria-hidden="true"> / </span>SIMULATOR
+            Mr. Chairman
           </Link>
 
           <div className="topbar-menus" ref={topbarMenusRef}>
@@ -163,7 +160,7 @@ export function Shell() {
                     )
                   }
                 >
-                  {workspace} Workspace
+                  {professorLabel}
                 </button>
                 {openMenu === "workspace" && (
                   <div
@@ -175,7 +172,7 @@ export function Shell() {
                       type="button"
                       onClick={() => switchWorkspace("Instructor")}
                     >
-                      Instructor Workspace
+                      Professor Workspace
                     </button>
                     <button
                       type="button"
@@ -210,7 +207,7 @@ export function Shell() {
                   role="menu"
                   aria-label="Account menu"
                 >
-                  <button type="button">Account</button>
+                  
                   {canUseInstructor && canUseStudent && (
                     <button
                       type="button"
@@ -243,7 +240,7 @@ export function Shell() {
 
         <div className="workspace">
           <aside className="sidebar">
-            <p className="eyebrow">{workspace} workspace</p>
+            <p className="eyebrow">{professorLabel}</p>
             <nav aria-label="Primary navigation">
               {navItems.map((item) => (
                 <NavLink end={item.end} to={item.to} key={item.to}>
@@ -251,10 +248,7 @@ export function Shell() {
                 </NavLink>
               ))}
             </nav>
-            <div className="sidebar-foot">
-              <ConnectionLabel status={connection} />
-              <p>Teach through simulation.</p>
-            </div>
+            
           </aside>
 
           <main id="main" tabIndex={-1}>
@@ -262,9 +256,7 @@ export function Shell() {
           </main>
         </div>
 
-        <footer className="mobile-connection">
-          <ConnectionLabel status={connection} />
-        </footer>
+        
       </div>
     </ConnectionContext.Provider></WorkspaceContext.Provider>
   );

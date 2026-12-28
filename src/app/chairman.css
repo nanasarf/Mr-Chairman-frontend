@@ -1,0 +1,22 @@
+:root { color-scheme:dark; --ink:#f9efe2; --paper:#0b0d12; --muted:#b5bdcc; --line:#393b46; }
+body,body .app-shell,body .workspace,body #main,body .sidebar,body .topbar,body .login-page,body .standalone {
+  background:#0b0d12; color:#faf2e7;
+}
+body :is(.menu-panel,.card,.state,.login-form,.workspace-chip,.menu-trigger,select,input,textarea) {
+  background:#171a23; color:#faf2e7; border-color:#404451;
+}
+body :is(h1,h2,h3,label,summary,.brand,.sidebar a,.menu-panel button) {color:#f9efe2}
+body :is(.eyebrow,a,.sidebar a.active,.brand span){color:#ffb981}
+body .sidebar a.active {background:#322525}
+body :is(p,.muted,.notice) {color:#c5cad5}
+body .login-intro {background:linear-gradient(0deg,#08090de6,transparent),url('/0.webp') center/cover}
+body .orbit {display:none}
+body #main:has(.chairman) {padding:0;max-width:none;width:100%}
+.chairman .controls{display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:12px 18px;font-size:14px}
+.chairman .controls select {width:auto;max-width:100%;padding:8px}
+.chairman .controls button {background:#ffb981;color:#151117;border-radius:3px;padding:10px 14px}
+.chairman details[open]{flex-basis:100%;max-height:33vh;overflow:auto}
+.chairman details[open]>div{padding:12px;border-bottom:1px solid #404451}
+.chairman summary{cursor:pointer}
+.chairman iframe{display:block;border:0;width:100%;height:calc(100dvh - 145px);min-height:540px;background:#08090d}
+@media(prefers-reduced-motion:reduce){.chairman *{transition:none!important}}
