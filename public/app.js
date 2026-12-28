@@ -1,0 +1,253 @@
+const get=id=>document.getElementById(id),box=get('box'),inside=get('inside');
+const paths={play:'M6 4L20 12 6 20Z',pause:'M6 4h4v16H6z M14 4h4v16h-4z',arrow:'M3 12h18m-7-7 7 7-7 7',out:'M5 19 19 5M5 5h14v14',left:'M15 5l-7 7 7 7',right:'M9 5l7 7-7 7'};
+function icon(k){return '<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" fill="'+(['play','pause'].includes(k)?'currentColor':'none')+'"><path d="'+paths[k]+'"/></svg>'}
+let design=0,slide=0,moving=false,timer,choice=null,pred=null
+const reports=[
+[2,'Labor market','Hiring stalls','−4,000 jobs','The first August estimate shows a small fall in nonfarm payrolls. Unemployment holds at 4.6%. How much weight would you give one preliminary report?','BLS · September 7','https://www.bls.gov/news.release/archives/empsit_09072007.pdf'],
+[0,'Monetary policy','The rate decision','5.25% target','The federal funds target influences overnight borrowing between banks. A business loan can still be expensive when lenders worry about repayment.','Policy brief · September 18'],
+[1,'Federal Reserve','Inside the meeting','Two views, one vote','An adviser wants to ease now, before tighter credit slows hiring. Another wants to wait because inflation risks remain. Which risk matters more today?','Dramatized perspectives']]
+const predict=['Fall','Stay flat','Rise'];
+function mode(n){
+get('home').innerHTML=`${n===1?'<div class="edition">The Last Edition</div>':''}
+<section class="hero"><img class="scene" alt=""><canvas id="air" aria-hidden="true"></canvas><div><div class="tag">${['Episode 01 &nbsp; / &nbsp; Monetary policy','Special issue &nbsp; · &nbsp; 2007','Federal Reserve &nbsp; / &nbsp; Session 01'][n]}</div>
+<h1>${['Before<br>The Vote','Before the Vote','Before the Vote'][n]}</h1>
+<div class="meta">Washington, D.C. <span></span> September 18, 2007</div>
+<div class="actions"><button class="primary" id="launch" onclick="start()">Start simulation ${icon('arrow')}</button><button class="ghost" onclick="trailer()">${icon('play')} Watch trailer · 0:20</button></div></div>
+<div class="reel"><button id="auto" onclick="toggle()"></button><button class="circle" aria-label="Previous scene" onclick="show(slide-1)">${icon('left')}</button><div class="strip">${[0,1,2].map(i=>'<button aria-label="Scene '+(i+1)+'" onclick="show('+i+')"></button>').join('')}</div><button class="circle" aria-label="Next scene" onclick="show(slide+1)">${icon('right')}</button></div></section>
+<section id="files" class="brief"><div class="row"><h2>${['Your briefing','From the desk','Meeting documents'][n]}</h2><small>03 files &nbsp; / &nbsp; Pre-vote</small></div><div class="cards">${reports.map(([img,k,title],i)=>`<button class="card" onclick="report(${i})"><img class="photo" src="${img}.webp" alt=""><span class="circle">${icon('out')}</span><small>${k}</small><strong>${title}</strong></button>`).join('')}</div></section>
+<footer class="row">Principia College · Economics <span>Monetary policy</span></footer>`
+show([0,2,1][n]);if(n===0&&!matchMedia('(prefers-reduced-motion:reduce)').matches)toggle()
+}
+function show(i,auto=false){slide=(i+3)%3;let scene=document.querySelector('.scene');scene.src=slide+'.webp';scene.replaceWith(scene.cloneNode());document.querySelectorAll('.strip button').forEach((b,j)=>b.classList.toggle('active',slide===j));if(!auto){moving=false;sync()}}
+function toggle(){moving=!moving;sync()}
+function sync(){document.body.classList.toggle("paused",!moving);clearInterval(timer);get('auto').innerHTML=icon(moving?'pause':'play');get('auto').ariaLabel=moving?'Pause reel':'Play reel';if(moving)timer=setInterval(()=>{if(!box.open&&!document.hidden)show(slide+1,true)},11000)}
+function panel(s,kind="film"){box.className=kind;stopVideo();inside.innerHTML=s;if(!box.open)box.showModal();box.scrollTop=0;get('close').focus({preventScroll:true})}
+box.onclose=()=>stopVideo()
+function primary(title,action){return '<button class="primary" onclick="'+action+'">'+title+icon('arrow')+'</button>'}
+function stopVideo(){get('cinema')?.pause()}
+function trailer(){watch('teaser')}
+async function watch(id){
+ const short=id==='teaser'
+ const label=short?'Episode trailer':'Chair’s briefing'
+ panel(`<div class="screen"><div class="slate"><b>Mr. Chairman</b><span>${label} &nbsp; / &nbsp; ${short?'00:20':'01:04'}</span></div>
+ <video id="cinema" playsinline controls aria-label="${label}, on-screen text with instrumental music" src="${id}.mp4" poster="${short?0:1}.webp">Use the text version below.</video>
+ <div class="transport"><button id="reader" aria-expanded="false" aria-controls="copy">Read text</button>
+ ${short?(allowed?primary('Start simulation','start()'):primary('Back','box.close()')):primary('Enter the meeting','vote()')}</div>
+ <div id="copy" hidden></div></div>`)
+ const player=get('cinema'),copy=get('copy'),reader=get('reader')
+ player.volume=.62
+ player.play().catch(()=>{})
+ reader.onclick=()=>{copy.hidden=!copy.hidden;reader.textContent=copy.hidden?'Read text':'Hide text';reader.setAttribute('aria-expanded',!copy.hidden);if(!copy.hidden){player.pause();copy.scrollIntoView({block:'start'})}else player.scrollIntoView({block:'center'})}
+ player.onended=()=>{if(box.open&&player.isConnected){if(!short)vote()}}
+ try {
+ const scenes=await (await fetch(id+'.json')).json()
+ scenes.forEach((s,i)=>{
+ const p=document.createElement('p')
+ p.textContent=s+(!short&&i===4?' July payrolls rose by 68,000. The first August estimate was a decline of 4,000.':'')
+ copy.append(p)
+ })
+ if(!short){let refs=document.createElement('p')
+ refs.innerHTML='<a target="_blank" rel="noopener" href="https://www.federalreserve.gov/newsevents/pressreleases/monetary20070807a.htm">Aug 7 · Fed ↗</a> &nbsp; <a target="_blank" rel="noopener" href="https://www.federalreserve.gov/newsevents/pressreleases/monetary20070817b.htm">Aug 17 · Fed ↗</a> &nbsp; <a target="_blank" rel="noopener" href="https://www.bls.gov/news.release/archives/empsit_09072007.pdf">Sep 7 · BLS ↗</a>'
+ copy.append(refs)}
+ }catch{copy.innerHTML='<button onclick="start()">Read the newspaper briefing</button>'}
+}
+
+const sep='September 18, 2007', bls='https://www.bls.gov/news.release/archives/empsit_10052007.pdf'
+function page(k,content,kind='print'){
+ panel(`<div class="page"><div class="mast"><span>Before the Vote</span><span>${k}</span></div>${content}</div>`,kind)
+}
+function report(i){
+ const [img,k,title,v,t,src,url]=reports[i]
+ page('File 0'+(i+1)+' / 03',`<div class="article"><img src="${img}.webp" alt=""><section><small>${k}</small><h2>${v}</h2><p>${t}</p><p>${url?'<a target="_blank" rel="noopener" href="'+url+'">'+src+' ↗</a>':src}</p><div class="actions">${primary('Start simulation','start()')}<button class="link" onclick="report(${(i+1)%3})">Next file</button></div></section></div>`)
+}
+function briefing(){
+ if(!allowed)return trailer()
+ choice=pred=null
+ page('Briefing · Three meetings',`<div class="dateline">Washington, D.C. &nbsp; · &nbsp; ${sep}</div><h2 class="headline">Credit tightens as hiring stalls</h2>
+ <div class="article"><img src="2.webp" alt="Illustrated Wall Street"><section><small>The first estimate &nbsp; / &nbsp; August</small>
+ <div class="figures"><div>−4,000<em>Payroll change</em></div><div>4.6%<em>Unemployment</em></div></div>
+ <p>Borrowers are finding it harder to get credit. A rate cut could help, but inflation remains a risk.</p><p>Chair three meetings. The rates you set today will shape the next loan offer.</p>
+ <div class="filmchoice"><button class="primary" onclick="watch('brief')">${icon('play')} Watch briefing · 1:04</button><button onclick="vote()">Enter the meeting ${icon('arrow')}</button></div></section></div>`)
+}
+mode(0)
+const sky=get('air'),ctx=sky.getContext('2d')
+let t=0
+function atmosphere(){
+ if(!moving||box.open||document.hidden)return
+ if(sky.width!==sky.clientWidth||sky.height!==sky.clientHeight){sky.width=sky.clientWidth;sky.height=sky.clientHeight}
+ const w=sky.width,h=sky.height;t+=.04;ctx.clearRect(0,0,w,h)
+ const g=ctx.createRadialGradient(w*.57,h*.2,0,w*.57,h*.2,w*.35)
+ g.addColorStop(0,'rgba(255,165,70,'+(.16+.08*Math.sin(t))+')');g.addColorStop(1,'transparent')
+ ctx.fillStyle=g;ctx.fillRect(0,0,w,h)
+ for(let i=0;i<58;i++){
+ const x=(i*319+t*(4+i%7))%w,y=(h+i*37-(t*(6+i%5))%h)%h
+ ctx.beginPath();ctx.arc(x,y,.5+i%4*.31,0,7);ctx.fillStyle='rgba(255,215,149,'+(.26+.23*Math.cos(i+t))+')';ctx.fill()
+ }
+}
+setInterval(atmosphere,40)
+const {moves,margins,actual,dates,opening,run}=economy
+const pct=n=>(n/100).toFixed(n%1===0?2:3)+'%'
+const cash=n=>'$'+n.toLocaleString('en-US',{maximumFractionDigits:2})
+const stepName=['Cut 0.50','Cut 0.25','Hold','Raise 0.25']
+const views=['Less concerned','Just as concerned','More concerned']
+let archive=[],active=null,revision=null,allowed=false,pending=null
+function save(){
+ const launch=get('launch')
+ launch.disabled=!allowed
+ launch.innerHTML=(!allowed?'Preview only':active?'Resume simulation':archive.length?'Review decisions':'Start simulation')+' '+icon('arrow')
+}
+save()
+window.addEventListener('message', event=>{
+ if(window.parent===window || event.origin!==location.origin || event.source!==window.parent)return
+ const msg=event.data
+ if(msg?.type==='chairman:init'&&!allowed&&msg.enabled){
+   run(msg.votes)
+   allowed=true
+   const votes=msg.votes
+   if(votes.length){
+     active={votes,stage:votes.length===1?'news':'effect',view:votes.at(-1).concern}
+     if(votes.length===3){archive=[active];active=null}
+   }
+   save()
+ }
+ if(msg?.type==='chairman:receipt'&&pending&&msg.id===pending.id){
+   const {vote}=pending
+   pending=null
+   if(!msg.ok){
+     page('Vote unconfirmed','<h2>Check your classroom</h2><p>Reload to check the saved ballot before trying again.</p><button onclick="window.parent.location.reload()">Reload</button>')
+     return
+   }
+   accept(vote)
+ }
+})
+function start(){
+ if(!allowed||pending)return
+ if(!active&&archive.length)return review(0)
+ if(!active)return briefing()
+ if(active.stage==='news')return news()
+ if(active.stage==='effect')return effect()
+ vote()
+}
+function options(j,items){
+ return '<div class="options">'+items.map((s,i)=>`<button aria-pressed="false" onclick="pick(${j},${i})"><span>${s}</span></button>`).join('')+'</div>'
+}
+function pick(j,i){
+ if(j===2)revision=i
+ else if(j===0)choice=i
+ else pred=i
+ const rows=document.querySelectorAll('.options')
+ rows.forEach((o,k)=>[...o.children].forEach((b,n)=>{
+  const on=(j===2?revision:k?pred:choice)===n
+  b.classList.toggle('active',on);b.setAttribute('aria-pressed',on)
+ }))
+ get('cast').disabled=j===2?revision===null:choice===null||pred===null
+}
+function trail(n){
+ return '<div class="meetings">'+dates.map((d,i)=>`<span class="${i===n?'now':''}">${d.slice(0,3)} ${d.split(' ')[1]}${i<n?' ✓':''}</span>`).join('')+'</div>'
+}
+function vote(){
+ if(!allowed||pending||(!active&&archive.length))return
+ if(!active)active={votes:[],stage:'meeting',view:null}
+ const path=run(active.votes),n=path.length,prev=path.at(-1)||opening
+ if(n>2)return effect()
+ active.stage='meeting';choice=pred=null;save()
+ const scene=['A printer needs a new press. Its bank is adding a quarter point to its margin as credit tightens.',
+ 'The jobs revision suggests stronger hiring. The bank keeps its margin steady. Any remaining effect from September reaches the printer now.',
+ 'The bank adds another quarter point to its margin. The printer needs a final quote. A retiree also depends on deposit interest.'][n]
+ page('Meeting '+(n+1)+' / 3 · 2007',`<div class="cabinet"><div class="desk">${trail(n)}<h2>${['Set the rate.','Stay the course?','One last vote.'][n]}</h2>
+ <p>${scene}</p><small>Federal funds target · ${pct(prev.target)}</small>
+ ${options(0,moves.map((m,i)=>stepName[i]+'<br>'+pct(prev.target+m)))}
+ <p>Compared with ${n?'the last quote':'today'}, will the printer’s loan rate fall, stay flat or rise?</p>
+ ${options(1,predict)}
+ <div class="actions"><button class="primary" id="cast" disabled onclick="castVote()">Cast vote ${icon('arrow')}</button>${n?'<button onclick="ledger()">Previous votes</button>':'<button onclick="briefing()">Review briefing</button>'}</div></div>
+ <aside class="docket"><small>Before this vote</small><h3>${dates[n]}, 2007</h3>
+ ${line('Printer’s loan',pct(prev.loan))}${line('Savings rate',pct(prev.deposit))}${line('Next bank margin',pct(margins[n]))}
+ <p>Loan quotes adjust to half of each policy move now and half at the next meeting. Bank margins change immediately.</p>
+ <details><summary>How this model works</summary><p>Fictional bank. The loan rate equals the average of your previous and new targets plus the new margin. The savings rate follows the new target minus one percentage point.</p></details></aside></div>`,'meeting')
+}
+function line(name,value){return `<div class="ledger"><span>${name}</span><b>${value}</b></div>`}
+function castVote(){
+ if(!active||active.stage!=='meeting'||choice===null||pred===null)return
+ if(!allowed||pending)return
+ const vote={meeting:active.votes.length+1,move:moves[choice],forecast:pred,concern:active.view}
+ if(archive.length)return accept(vote)
+ const id=crypto.randomUUID()
+ pending={id,vote}
+ get('cast').disabled=true
+ get('cast').textContent='Saving…'
+ window.parent.postMessage({type:'chairman:vote',id,vote},location.origin)
+}
+function accept(vote){
+ active.votes.push(vote)
+ active.stage=active.votes.length===1?'news':'effect';save();start()
+}
+function news(){
+ revision=null
+ page('October 5, 2007 · New release',`<div class="desk"><small>Labor market · August payrolls</small><h2>August looks different now.</h2>
+ <p>A revised estimate changes the picture of hiring before your September vote.</p>
+ <div class="bars"><div>Sept 7 <b style="--w:4%;--x:6%;transform-origin:right;background:#ff885b"></b> −4,000</div><div>Oct 5 <b style="--w:89%;--x:10%"></b> +89,000</div></div>
+ <small>August payroll change · jobs</small><p>How concerned are you about weak hiring now?</p>${options(2,views)}
+ <button class="primary" id="cast" disabled onclick="assess()">See the bank’s quote ${icon('arrow')}</button></div>`,'breaking')
+}
+function assess(){if(revision===null)return;active.view=revision;active.stage='effect';save();effect()}
+function effect(){
+ const rows=run(active.votes),n=rows.length-1,r=rows[n],p=r.previous
+ const headline=['Borrowing gets cheaper.','The loan rate holds.','Borrowing gets pricier.'][r.outcome]
+ const lag=(p.move||0)/2
+ const change=v=>v===0?'0':(v>0?'+':'−')+Math.abs(v)
+ page(dates[n]+' vote · Model result',`<div class="cabinet"><div class="desk"><small>Print shop · Simulated loan quote</small><h2>${headline}</h2>
+ <div class="bigquote">${pct(p.loan)} → ${pct(r.loan)}</div>
+ <p>You predicted <b>${predict[r.forecast].toLowerCase()}</b>. ${r.forecast===r.outcome?'That matches the quote.':'Check how the bank’s margin and delayed changes affected the quote.'}</p>
+ <p>${n===2?(r.affordable?'The printer orders the press.':'The printer postpones the purchase.'):(r.affordable?'The quote is within budget for now.':'The quote is above budget for now.')} The shop can spend up to $7,000 a year on interest.</p>
+ ${primary(n===2?'Reveal history':'Next meeting · '+dates[n+1],n===2?'finishRun()':'vote()')}</div>
+ <aside class="docket"><small>Loan rate change · basis points</small>
+ ${line('Earlier vote',change(lag))}${line('Current vote',change(r.move/2))}${line('Bank margin',change(r.margin-p.margin))}${line('Total',change(r.loan-p.loan))}
+ <p>100 basis points = 1 percentage point</p><small>Annual interest · illustration</small>
+ ${line('$100,000 loan',cash(r.annualLoan))}${line('$50,000 savings',cash(r.annualSaving))}
+ <p>Savings now earn ${pct(r.deposit)}. These amounts assume unchanged balances and rates for one year.</p></aside></div>`,'breaking')
+}
+function finishRun(){
+ if(active?.votes.length!==3)return
+ archive.push(active);active=null;save();review(archive.length-1)
+}
+function ledger(){
+ page('Current run',`<h2>Previous votes</h2>${run(active.votes).map((r,i)=>line(dates[i],pct(r.target)+' · Loan '+pct(r.loan))).join('')}<div class="actions">${primary('Back to the meeting','start()')}</div>`)
+}
+function graph(rows){
+ const data=[opening.target,...rows.map(r=>r.target)],fed=[525,...actual]
+ const coords=a=>a.map((v,j)=>[58+156*j,25+(600-v)*.68])
+ function curve(a,c,d){
+ const xy=coords(a)
+ return `<polyline points="${xy.map(p=>p.join(',')).join(' ')}" fill="none" stroke="${c}" stroke-width="4" stroke-dasharray="${d}"/>${xy.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="5" fill="${c}"/>`).join('')}`
+ }
+ return `<figure class="compare"><figcaption>Federal funds target &nbsp; · &nbsp; <b style="color:#a0331d">Your votes</b> &nbsp; / &nbsp; <b style="color:#185c68">Fed (dashed)</b></figcaption>
+ <svg viewBox="0 0 562 220" role="img" aria-label="Target rates by meeting. Exact values follow.">${[600,500,400].map(v=>`<text x="5" y="${30+(600-v)*.68}">${v/100}%</text><path d="M48 ${25+(600-v)*.68}h492" stroke="#bbb3a6"/>`).join('')}
+ ${curve(data,'#a0331d','none')}${curve(fed,'#185c68','7 6')}${['Start','Sep','Oct','Dec'].map((s,i)=>`<text x="${58+156*i}" y="211" text-anchor="middle">${s}</text>`).join('')}</svg></figure>`
+}
+function review(k){
+ const a=archive[k],rows=run(a.votes),last=rows[2]
+ const match=rows.filter(r=>r.outcome===r.forecast).length
+ page('The Last Edition · Run '+(k+1),`<div class="dateline">December 2007 · Classroom scenario</div>
+ <h2 class="headline">${last.affordable?'New press gets the green light':'Printer puts expansion on hold'}</h2>
+ <div class="split"><section>${graph(rows)}
+ ${rows.map((r,i)=>line(dates[i],pct(r.target)+' / '+pct(actual[i]))).join('')}
+ <p>Both paths began at 5.25%. Your starting point for each later vote depended on the last one.</p></section>
+ <section><small>Loan forecasts · ${match} of 3 matched</small>
+ <p>The bank quoted the printer annual interest of <strong>${cash(last.annualLoan)}</strong>. The retiree would earn <strong>${cash(last.annualSaving)}</strong> a year at the final rate.</p>
+ ${rows.map((r,i)=>line(dates[i],predict[r.forecast]+' forecast · '+pct(r.loan)+' loan')).join('')}
+ <p>After the revision you were <b>${views[a.view].toLowerCase()}</b> about hiring. The new estimate referred to August, before your first vote.</p>
+ </section></div>
+ <details><summary>Assumptions and historical sources</summary><p>Only the Fed targets and published releases represent history. The fictional bank adds margins of 2.25, 2.25 and 2.50 points to the average of consecutive targets. Deposits earn one point below target. No grade or recession prediction is implied.</p>
+ <a href="${bls}" target="_blank" rel="noopener">Payroll revision ↗</a> &nbsp; ${['0918','1031','1211'].map((d,i)=>`<a target="_blank" rel="noopener" href="https://www.federalreserve.gov/newsevents/pressreleases/monetary2007${d}a.htm">${dates[i]} ↗</a>`).join(' &nbsp; ')}</details>
+ <div class="actions">${active?primary('Resume current run','start()'):primary('Practice from October','branch('+k+')')}<button onclick="journal()">My decisions</button><button onclick="box.close()">Finish</button></div>`)
+}
+function branch(k){
+ if(active)return
+ active={stage:'meeting',votes:archive[k].votes.slice(0,1),view:archive[k].view};vote()
+}
+function journal(){
+ if(!allowed)return trailer()
+ page('Session history',`<div class="dateline">First run recorded · Practice stays here</div><h2 class="headline">My decisions</h2>
+ ${archive.map((a,i)=>`<button class="entry" onclick="review(${i})"><span>${i?'Practice '+i:'Class submission'}</span><span>${run(a.votes).map(r=>pct(r.target)).join(' → ')}</span>${icon('out')}</button>`).join('')||'<p>Complete three meetings to compare your decisions with history.</p>'}
+ <div class="actions">${primary(active?'Resume simulation':'Start simulation','start()')}</div>`)
+}
