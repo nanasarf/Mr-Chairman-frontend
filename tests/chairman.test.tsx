@@ -8,7 +8,7 @@ import {AuthSession} from '../src/lib/auth/session';
 import {createQueryClient} from '../src/lib/api/query';
 import {json,sessionTransport,tokens,vault} from './helpers';
 
-function mount(path:string, role='Student', assigned=false,history:unknown[]=[]){
+function mount(path:string, role='Student', assigned=false,history:unknown[]=[],report:object={}){
   const calls:string[]=[];
   let exists=assigned,finished=false;
   const api=new ApiClient('',undefined,sessionTransport(async(input,init)=>{
@@ -18,9 +18,10 @@ function mount(path:string, role='Student', assigned=false,history:unknown[]=[])
     if(p.endsWith('/learning')||p.endsWith('/teaching'))return json([{id:'room',name:'Economics'}]);
     if(p.endsWith('/progress'))return json(history);
     if(p.endsWith('/profile'))return json({displayName:'Student'});
-    if(p.endsWith('/mine')||p.endsWith('/results'))return json({assigned:exists,enabled:assigned,finished,votes:[]});
+    if(p.endsWith('/mine')||p.endsWith('/results'))return json({assigned:exists,enabled:assigned,finished,votes:[],...report});
     if(p.endsWith('/assignment')){exists=true;assigned=JSON.parse(String(init?.body)).enabled;finished=!!JSON.parse(String(init?.body)).finished;return json({enabled:assigned})}
     if(p.endsWith('/roster'))return json([]);
+    if(p.endsWith('/practice'))return json({revision:1});
     if(p.endsWith('/votes'))return json({meeting:1});
     throw new Error(p);
   }));
@@ -225,4 +226,26 @@ it('exports only the selected rows and aligns decisions by meeting without scori
   expect(csv).toContain("'=SUM(1,2)");
   expect(csv).toContain('"In progress",1,"",2,"","","","","",-25,"Flat","No","Higher"');
   expect(csv).not.toContain('fourth');
+});
+it('sends optional practice only from the assigned frame and keeps it separate from votes',async()=>{
+  const calls=mount('/student','Student',true,[],{practiceRevision:0});
+  await screen.findByText('0 / 3 votes saved');
+  const source=(screen.getByTitle('The Financial Crisis') as HTMLIFrameElement).contentWindow;
+  const send=(origin:string)=>window.dispatchEvent(new MessageEvent('message',{origin,source,
+    data:{type:'chairman:practice',id:'save',body:{revision:0,meetings:1,work:{}}}}));
+  send('https://invalid.test');
+  send(location.origin);
+  await screen.findByText('Practice saved');
+  expect(calls.filter(p=>p.endsWith('/practice'))).toEqual(['/api/v1/chairman/2007/room/practice']);
+  expect(calls.some(p=>p.endsWith('/votes'))).toBe(false);
+});
+it('reports accuracy only for answered prompts and leaves rankings separate',async()=>{
+  mount('/instructor/assignments','Instructor',true,[],{practice:{
+    one:{answered:2,hits:[2,0,1],checks:[false],replays:1,stress:0,guided:1,reasons:{}},
+    two:{answered:0,hits:[0,0,0],checks:[],replays:0,stress:0,guided:0,reasons:{}}
+  }});
+  const report=await screen.findByRole('region',{name:'Practice insights'});
+  expect(report).toHaveTextContent('2 / 2');
+  expect(report).toHaveTextContent('0 / 1');
+  expect(report).toHaveTextContent('1 guided');
 });
