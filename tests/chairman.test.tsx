@@ -10,13 +10,15 @@ import {json,sessionTransport,tokens,vault} from './helpers';
 
 function mount(path:string, role='Student', assigned=false){
   const calls:string[]=[];
+  let exists=assigned,finished=false;
   const api=new ApiClient('',undefined,sessionTransport(async(input,init)=>{
     const p=String(input);
     calls.push(p);
     if(p.endsWith('/auth/refresh'))return json(tokens(role));
     if(p.endsWith('/learning')||p.endsWith('/teaching'))return json([{id:'room',name:'Economics'}]);
-    if(p.endsWith('/mine')||p.endsWith('/results'))return json({enabled:assigned,votes:[]});
-    if(p.endsWith('/assignment')){assigned=JSON.parse(String(init?.body)).enabled;return json({enabled:assigned})}
+    if(p.endsWith('/profile'))return json({displayName:'Student'});
+    if(p.endsWith('/mine')||p.endsWith('/results'))return json({assigned:exists,enabled:assigned,finished,votes:[]});
+    if(p.endsWith('/assignment')){exists=true;assigned=JSON.parse(String(init?.body)).enabled;finished=!!JSON.parse(String(init?.body)).finished;return json({enabled:assigned})}
     if(p.endsWith('/roster'))return json([]);
     if(p.endsWith('/votes'))return json({meeting:1});
     throw new Error(p);
@@ -42,12 +44,33 @@ it('uses only the assigned frame and the selected classroom for a ballot',async(
   send(location.origin);
   await waitFor(()=>expect(calls.filter(p=>p.endsWith('/votes'))).toEqual(['/api/v1/chairman/2007/room/votes']));
 });
-it('lets a professor assign and pause the episode',async()=>{
+function dialogSupport(){
+  HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','')};
+  HTMLDialogElement.prototype.close=function(){this.removeAttribute('open')};
+}
+it('assigns through the correct episode frame and keeps professors in preview',async()=>{
+  dialogSupport();
   const calls=mount('/instructor','Instructor');
-  fireEvent.click(await screen.findByText('Assign Before the Vote'));
-  fireEvent.click(await screen.findByText('Pause assignment'));
-  await screen.findByText('Assign Before the Vote');
-  expect(calls.filter(p=>p.endsWith('/assignment'))).toHaveLength(2);
+  await screen.findByText('Economics');
+  await waitFor(()=>expect(calls.some(p=>p.endsWith('/results'))).toBe(true));
+  const child=(screen.getByTitle('Before the Vote') as HTMLIFrameElement).contentWindow;
+  const send=(type:string)=>window.dispatchEvent(new MessageEvent('message',{origin:location.origin,source:child,data:{type}}));
+  send('chairman:vote');
+  await waitFor(()=>{send('chairman:manage');expect(screen.getByRole('dialog')).toBeVisible()});
+  fireEvent.click(screen.getByText('Assign episode'));
+  await waitFor(()=>expect(calls).toContain('/api/v1/chairman/2007/room/assignment'));
+  expect(calls.some(p=>p.endsWith('/votes'))).toBe(false);
+});
+it('pauses, resumes and closes a specific assignment',async()=>{
+  dialogSupport();
+  mount('/instructor/assignments','Instructor',true);
+  for(const button of ['Pause','Resume','Mark as finished']){
+    fireEvent.click(await screen.findByRole('button',{name:button}));
+    fireEvent.click(screen.getByRole('dialog').querySelector('button:last-child')!);
+    await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+  }
+  await screen.findByText('Final rankings');
+  expect(screen.queryByText('Resume')).toBeNull();
 });
 it('blocks students from professor actions',async()=>{
   const calls=mount('/instructor');
