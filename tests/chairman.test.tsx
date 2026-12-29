@@ -1,4 +1,4 @@
-import {expect,it} from 'vitest';
+import {expect,it,vi} from 'vitest';
 import {fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {AppRoutes} from '../src/app/router';
@@ -170,4 +170,33 @@ it('shows lesson duration matches without offering student setup',async()=>{
   fireEvent.change(screen.getByLabelText('Estimated time'),{target:{value:'20'}});
   expect(screen.getByText(/Emergency cuts/)).toBeVisible();
   expect(screen.queryByRole('button',{name:/Set up/})).toBeNull();
+});
+
+it('rehearses a draft without writing votes or losing the setup',async()=>{
+  dialogSupport();
+  const calls=mount('/instructor?view=library','Instructor');
+  fireEvent.click(await screen.findByRole('button',{name:/Market panic/}));
+  const setup=await screen.findByRole('dialog');
+  fireEvent.change(screen.getByLabelText('Class instructions (optional)'),{target:{value:'Watch credit.'}});
+  fireEvent.change(screen.getByLabelText('Bank margin shock'),{target:{value:'50'}});
+  fireEvent.click(screen.getByText('Try as student'));
+  expect(setup).toHaveAccessibleName('Student preview');
+  expect(screen.queryByRole('button',{name:'Assign simulation'})).toBeNull();
+  const preview=screen.getByTitle('Lesson preview') as HTMLIFrameElement;
+  expect(preview.src).toContain('first=8&last=11&policy=31&shockMeeting=8&shockBp=50');
+  const child=preview.contentWindow!;
+  const reply=vi.spyOn(child,'postMessage');
+  const send=(origin:string,type:string)=>window.dispatchEvent(new MessageEvent('message',{source:child,origin,data:{type,id:'trial'}}));
+  send('https://other.invalid','chairman:vote');
+  send(location.origin,'chairman:manage');
+  expect(reply).not.toHaveBeenCalled();
+  send(location.origin,'chairman:vote');
+  expect(reply).toHaveBeenCalledWith({type:'chairman:receipt',id:'trial',ok:true},location.origin);
+  fireEvent.click(screen.getByText('Restart'));
+  expect(screen.getByTitle('Lesson preview')).not.toBe(preview);
+  fireEvent.click(screen.getByText('Back to setup'));
+  expect(screen.getByLabelText('Class instructions (optional)')).toHaveValue('Watch credit.');
+  expect(screen.getByLabelText('Bank margin shock')).toHaveValue('50');
+  expect(screen.getByLabelText('Meeting preset')).toHaveValue('panic');
+  expect(calls.some(p=>/\/(votes|assignment)$/.test(p))).toBe(false);
 });
