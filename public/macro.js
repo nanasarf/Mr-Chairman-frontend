@@ -22,9 +22,11 @@ const macro = (()=>{
     }
   }
   const stance=(target,buy)=>target-(buy?25:0)
-  function impulse(row){
+  function impulse(row,horizon=2){
+    if(horizon!==1&&horizon!==2)throw Error("Invalid forecast horizon")
     const gap=(stance(row.previous.target,row.previous.purchases)-stance(row.target,row.purchases))/100
-    return step(step(initial,gap),gap)
+    const first=step(initial,gap)
+    return horizon===1?first:step(first,gap)
   }
   function path(rounds,rows){
     if(!rows.length||rows.length>rounds.length)throw Error('Missing policy history')

@@ -639,6 +639,7 @@ function review(k){
  <h2 class="headline">${last.affordable?'New press gets the green light':'Printer puts expansion on hold'}</h2>
  ${forecastReview(k,rows)}
  <section id="learning" tabindex="-1" aria-label="Practice debrief" aria-live="polite">${learningPanel(k,rows)}</section>
+ ${pulseSummary(a,rows)}
  ${outlook(k,rows)}
  <div class="split"><section>${graph(rows)}
  ${rows.map((r,i)=>line(dates[i],rate(r.target)+' / '+rate(actual[i]))).join('')}
@@ -672,12 +673,71 @@ function signed(value,places=2){
  const amount=Math.abs(value).toFixed(places)
  return (Number(amount)===0?'':value>0?'+':'−')+amount
 }
+const directionsMacro=['Lower','Same','Higher']
+function projection(row,horizon){
+ const d=macro.impulse(row,horizon)
+ return [d.output,d.prices,d.unemployment].map((value,i)=>({
+   direction:Math.sign(value)+1,value:signed(value,3)+(i?' pp':'%')
+ }))
+}
+function pulseBody(row,n,entry){
+ const horizon=1+n%2
+ const heading='<small>Policy forecast · '+(horizon===1?'One quarter':'Two quarters')+' ahead</small>'
+ const comparison=line('Policy rate',rate(row.previous.target)+' → '+rate(row.target))+
+   (row.purchases==null?'':line('Purchases',(row.previous.purchases?'On':'Off')+' → '+(row.purchases?'On':'Off')))+
+   '<p>Compared with keeping the previous policy, where will each indicator be? Hold both policies steady with identical shocks.</p>'
+ if(!entry)return heading+comparison+`<form onsubmit="event.preventDefault();submitPulse(this,${n})">
+   ${indicators.map((name,i)=>`<fieldset><legend>${name}</legend>${directionsMacro.map((label,j)=>`<label><input required type="radio" name="metric${i}" value="${j}"><span>${label}</span></label>`).join('')}</fieldset>`).join('')}
+   <div class="pulse-actions"><button class="primary" type="submit">Check forecast</button>
+   <button type="button" onclick="recordPulse(${n},null)">Skip &amp; reveal</button></div>
+   <p>Optional practice · Resets on reload</p></form>`
+ const {answers}=entry
+ const result=projection(row,horizon)
+ const hits=result.filter((item,i)=>item.direction===answers?.[i]).length
+ const explanation=result[0].direction===1?
+   'The combined stance is unchanged.'+(row.purchases==null?'':' In this model, purchases have the same effect as a quarter-point cut.'):
+   (result[0].direction===2?'Easier credit lifts spending.':'Tighter credit slows spending.')+
+   ' Output moves first. Inflation follows output in the second quarter and unemployment moves the other way.'
+ return heading+comparison+(answers?'<strong>Practice · '+hits+' / 3 correct</strong>':'')+
+   result.map(({direction,value},i)=>line(indicators[i]+(answers?' · You chose '+directionsMacro[answers[i]]:''),
+    (answers?(direction===answers[i]?'✓ ':'× '):'')+directionsMacro[direction]+' · '+value)).join('')+
+   '<p>'+explanation+'</p><p>Model differences · pp = percentage points</p>'
+}
 function policyPulse(row){
- const d=macro.impulse(row)
- return `<section class="pulse"><small>Two quarters ahead · Model</small>
- <p>Compared with keeping your previous policy for two full quarters</p>
- <div>${line('Real GDP',signed(d.output)+'%')}${line('Inflation',signed(d.prices)+' pp')}${line('Unemployment',signed(d.unemployment)+' pp')}</div>
- <p>pp = percentage points. The model lets spending respond before hiring and prices.</p></section>`
+ const n=active.votes.length-1
+ return '<section class="pulse" id="pulse" tabindex="-1" aria-live="polite">'+pulseBody(row,n,active.pulses?.[n])+'</section>'
+}
+function submitPulse(form,n){
+ const answers=indicators.map((_,i)=>form.elements.namedItem('metric'+i).value)
+ if(answers.every(value=>value!==''))recordPulse(n,answers.map(Number))
+}
+function recordPulse(n,answers){
+ if(!active||active.stage!=='effect'||n!==active.votes.length-1||active.pulses?.[n])return
+ if(answers!==null&&(!Array.isArray(answers)||answers.length!==3||
+   ![0,1,2].every(i=>[0,1,2].includes(answers[i]))))return
+ const row=run(active.votes)[n]
+ active.pulses??={}
+ active.pulses[n]={answers:answers?.slice()??null}
+ const panel=get('pulse')
+ panel.innerHTML=pulseBody(row,n,active.pulses[n])
+ panel.focus()
+}
+function pulseSummary(attempt,rows){
+ const count=[0,0,0],log=[]
+ rows.forEach((row,n)=>{
+   const answers=attempt.pulses?.[n]?.answers
+   if(!answers||n<(attempt.from??0))return
+   const horizon=1+n%2
+   const detail=projection(row,horizon).map(({direction,value},i)=>{
+     if(direction===answers[i])count[i]++
+     return line(indicators[i],directionsMacro[answers[i]]+' → '+directionsMacro[direction]+' ('+value+')')
+   }).join('')
+   log.push('<details><summary>'+dates[n]+' · '+horizon+'Q ahead</summary>'+detail+'</details>')
+ })
+ if(!log.length)return ''
+ return '<section class="pulse-log"><small>Policy forecasts · Practice only</small>'+
+   indicators.map((name,i)=>line(name,count[i]+' / '+log.length+' correct')).join('')+
+   '<p>Your call → model difference from previous policy. Skipped meetings are excluded.</p>'+log.join('')+'</section>'
 }
 const indicators=['Real GDP','CPI inflation','Unemployment']
 const units=['Billions of chained 2017 dollars · annual rate','Year-over-year change in quarterly average CPI-U','Quarterly average of monthly unemployment rates']
