@@ -20,7 +20,7 @@ function mountEpisode(){
 <section class="episode-film" aria-label="The Financial Crisis">
  <div class="film-frame"><video id="ambient" muted loop playsinline preload="metadata" poster="0.webp" src="brief.mp4?v=2" aria-label="September 2007 briefing, muted"></video><div class="subtitles"><span id="caption"></span></div></div>
  <div class="film-bar">
-  <div><h1>The Financial Crisis · 2007–2009</h1><span>${economy.dates.map(d=>d.slice(0,3)).join(' / ')} 2007 · ${economy.rounds.length} meeting${economy.rounds.length===1?'':'s'}</span></div>
+  <div><h1>The Financial Crisis · 2007–2009</h1><span>${economy.dates[0]}${economy.dates.length>1?' – '+economy.dates.at(-1):''} · ${economy.rounds.length} meeting${economy.rounds.length===1?'':'s'}</span></div>
   <div class="film-buttons">
    <button id="auto" class="ghost" onclick="toggle()" aria-label="Play briefing"></button>
    <button class="ghost" onclick="trailer()">Watch briefing · 1:04</button>
@@ -109,12 +109,12 @@ function briefing(){
  if(!allowed)return trailer()
  choice=pred=null
  if(opening.target!==525){
-   page('Briefing · '+dates[0]+', 2007',`<h2 class="headline">You take the chair at ${pct(opening.target)}</h2>
+   page('Briefing · '+dates[0],`<h2 class="headline">You take the chair at ${rate(opening.target)}</h2>
     <p>The Fed’s previous decisions set your starting rate. The print shop’s last loan quote was ${pct(opening.loan)}. Will your next vote bring it down?</p>
     ${primary('Enter the meeting','vote()')}`)
    return
  }
- page('Briefing · '+dates.join(' / '),`<div class="dateline">Washington, D.C. &nbsp; · &nbsp; ${sep}</div><h2 class="headline">Credit tightens as hiring stalls</h2>
+ page('Briefing · '+dates[0],`<div class="dateline">Washington, D.C. &nbsp; · &nbsp; ${sep}</div><h2 class="headline">Credit tightens as hiring stalls</h2>
  <div class="article"><img src="2.webp" alt="Illustrated Wall Street"><section><small>The first estimate &nbsp; / &nbsp; August</small>
  <div class="figures"><div>−4,000<em>Payroll change</em></div><div>4.6%<em>Unemployment</em></div></div>
  <p>Borrowers are finding it harder to get credit. A rate cut could help, but inflation remains a risk.</p><p>The rates you set today will shape the next loan offer.</p>
@@ -135,6 +135,8 @@ const pct=n=>(n/100).toFixed(n%1===0?2:3)+'%'
 const cash=n=>'$'+n.toLocaleString('en-US',{maximumFractionDigits:2})
 const stepName=m=>m===0?'Hold':(m<0?'Cut ':'Raise ')+(Math.abs(m)/100).toFixed(2)
 const views=['Less concerned','Just as concerned','More concerned']
+let available=moves,purchases=null
+const rate=n=>n===25?'0–0.25%':pct(n)
 let archive=[],active=null,revision=null,allowed=false,pending=null
 let teaching=false,assigned=false,finished=false
 function actionLabel(){
@@ -199,7 +201,7 @@ function start(){
  if(!active&&archive.length)return review(0)
  if(active?.votes.length===rounds.length)return finishRun()
  if(!allowed){
-   if(active?.votes.length)page('Recorded decisions','<h2>Saved votes</h2>'+run(active.votes).map((r,i)=>line(dates[i],pct(r.target)+' · '+predict[r.forecast])).join(''))
+   if(active?.votes.length)page('Recorded decisions','<h2>Saved votes</h2>'+run(active.votes).map((r,i)=>line(dates[i],rate(r.target)+' · '+predict[r.forecast])).join(''))
    return
  }
  if(!active)return briefing()
@@ -208,21 +210,23 @@ function start(){
  vote()
 }
 function options(j,items){
- return '<div class="options">'+items.map((s,i)=>`<button aria-pressed="false" onclick="pick(${j},${i})"><span>${s}</span></button>`).join('')+'</div>'
+ return '<div class="options" data-group="'+j+'">'+items.map((s,i)=>`<button aria-pressed="false" onclick="pick(${j},${i})"><span>${s}</span></button>`).join('')+'</div>'
 }
 function pick(j,i){
  if(j===2)revision=i
+ else if(j===3)purchases=!!i
  else if(j===0)choice=i
  else pred=i
  const rows=document.querySelectorAll('.options')
  rows.forEach((o,k)=>[...o.children].forEach((b,n)=>{
-  const on=(j===2?revision:k?pred:choice)===n
+  const on=([choice,pred,revision,Number(purchases??-1)][Number(o.dataset.group)])===n
   b.classList.toggle('active',on);b.setAttribute('aria-pressed',on)
  }))
- get('cast').disabled=j===2?revision===null:choice===null||pred===null
+ get('cast').disabled=j===2?revision===null:choice===null||pred===null||(rounds[active.votes.length]?.qe&&purchases===null)
 }
 function trail(n){
- return '<div class="meetings">'+dates.map((d,i)=>`<span class="${i===n?'now':''}">${d.slice(0,3)} ${d.split(' ')[1]}${i<n?' ✓':''}</span>`).join('')+'</div>'
+ const {chapter}=rounds[n]
+ return `<div class="meetings"><span class="now">Chapter ${chapter} / 8</span><span>${dates[n]}</span></div>`
 }
 function vote(){
  if(!allowed||pending||(!active&&archive.length))return
@@ -231,23 +235,26 @@ function vote(){
  if(!next)return effect()
  active.stage='meeting';choice=pred=null;save()
  const {scene,title,margin}=next
- page('Meeting '+(n+1)+' / '+rounds.length+' · 2007',`<div class="cabinet"><div class="desk">${trail(n)}<h2>${title}</h2>
+ purchases=null
+ available=moves.filter(m=>prev.target+m>=25)
+ page('Meeting '+(n+1)+' / '+rounds.length,`<div class="cabinet"><div class="desk">${trail(n)}<h2>${title}</h2>
  <p>${scene}</p>
- ${next.shock?`<p><b>Credit shock</b> · The bank’s margin is ${Math.abs(next.shock)} bp ${next.shock>0?'above':'below'} baseline for this meeting only. The quote includes it.</p>`:''}<small>Federal funds target · ${pct(prev.target)}</small>
- ${options(0,moves.map(m=>stepName(m)+'<br>'+pct(prev.target+m)))}
+ ${next.shock?`<p><b>Credit shock</b> · The bank’s margin is ${Math.abs(next.shock)} bp ${next.shock>0?'above':'below'} baseline for this meeting only. The quote includes it.</p>`:''}<small>Federal funds target · ${rate(prev.target)}</small>
+ ${options(0,available.map(m=>stepName(m)+'<br>'+rate(prev.target+m)))}
+ ${next.qe?`<p>Quantitative easing (QE) · Buy longer-term securities? In this model, purchases reduce the margin by 25 bp for this round only.</p>${options(3,['No purchases','Buy securities'])}`:''}
  <p>Compared with ${n?'the last quote':'today'}, will the printer’s loan rate fall, stay flat or rise?</p>
  ${options(1,predict)}
  <div class="actions"><button class="primary" id="cast" disabled onclick="castVote()">Cast vote ${icon('arrow')}</button>${n?'<button onclick="ledger()">Previous votes</button>':'<button onclick="briefing()">Review briefing</button>'}</div></div>
- <aside class="docket"><small>Before this vote</small><h3>${dates[n]}, 2007</h3>
- ${line('Printer’s loan',pct(prev.loan))}${line('Savings rate',pct(prev.deposit))}${line('Next bank margin',pct(margin))}
+ <aside class="docket"><small>Before this vote</small><h3>${dates[n]}</h3>
+ ${line('Printer’s loan',pct(prev.loan))}${line('Savings rate',pct(prev.deposit))}${line('Margin before purchases',pct(margin))}
  <p>Loan quotes adjust to half of each policy move now and half at the next meeting. Bank margins change immediately.</p>
- <details><summary>How this model works</summary><p>Fictional bank. The loan rate equals the average of your previous and new targets plus the new margin. The savings rate follows the new target minus one percentage point.</p></details></aside></div>`,'meeting')
+ <details><summary>How this model works</summary><p>Fictional bank. The loan rate equals the average of your previous and new targets plus the new margin. The savings rate follows the new target minus one percentage point, floored at zero. The lowest policy setting uses the top of the 0–0.25% range.</p></details></aside></div>`,'meeting')
 }
 function line(name,value){return `<div class="ledger"><span>${name}</span><b>${value}</b></div>`}
 function castVote(){
- if(!active||active.stage!=='meeting'||choice===null||pred===null)return
+ if(!active||active.stage!=='meeting'||choice===null||pred===null||(rounds[active.votes.length]?.qe&&purchases===null))return
  if(!allowed||pending)return
- const vote={meeting:active.votes.length+1,move:moves[choice],forecast:pred,concern:active.view}
+ const vote={meeting:active.votes.length+1,move:available[choice],purchases,forecast:pred,concern:active.view}
  if(archive.length)return accept(vote)
  const id=crypto.randomUUID()
  pending={id,vote}
@@ -272,14 +279,22 @@ function effect(){
  const rows=run(active.votes),n=rows.length-1,r=rows[n],p=r.previous
  const headline=['Borrowing gets cheaper.','The loan rate holds.','Borrowing gets pricier.'][r.outcome]
  const lag=(p.move||0)/2
+ const noVote=p.target+r.margin
+ const difference=Math.round((r.loan-noVote)*10)
+ const comparison=difference===0?'Holding the rate leaves the bank’s margin and the previous move to determine the quote.':
+   'With the same bank terms, your vote costs the shop '+cash(Math.abs(difference))+(difference>0?' more':' less')+' per year than holding the rate.'
+
  const change=v=>v===0?'0':(v>0?'+':'−')+Math.abs(v)
  page(dates[n]+' vote · Model result',`<div class="cabinet"><div class="desk"><small>Print shop · Simulated loan quote</small><h2>${headline}</h2>
  <div class="bigquote">${pct(p.loan)} → ${pct(r.loan)}</div>
  <p>You predicted <b>${predict[r.forecast].toLowerCase()}</b>. ${r.forecast===r.outcome?'That matches the quote.':'Check how the bank’s margin and delayed changes affected the quote.'}</p>
+ <p>${comparison}</p>
+ ${r.purchases==null?'':`<p>${r.purchases?'Your purchases lower':'Purchases would have lowered'} annual interest by $250 in this model.</p>`}
  <p>${n===rounds.length-1?(r.affordable?'The printer orders the press.':'The printer postpones the purchase.'):(r.affordable?'The quote is within budget for now.':'The quote is above budget for now.')} The shop can spend up to $7,000 a year on interest.</p>
  ${primary(n===rounds.length-1?'Reveal history':'Next meeting · '+dates[n+1],n===rounds.length-1?'finishRun()':'vote()')}</div>
  <aside class="docket"><small>Loan rate change · basis points</small>
- ${line('Earlier vote',change(lag))}${line('Current vote',change(r.move/2))}${line('Bank margin',change(r.margin-p.margin))}${line('Total',change(r.loan-p.loan))}
+ ${r.purchases!=null?line('Purchase support',r.purchases?'Active · −25 bp':'Off'):''}
+ ${line('Earlier vote',change(lag))}${line('Current vote',change(r.move/2))}${line('Net margin',change(r.margin-p.margin))}${line('Total',change(r.loan-p.loan))}
  <p>100 basis points = 1 percentage point</p><small>Annual interest · illustration</small>
  ${line('$100,000 loan',cash(r.annualLoan))}${line('$50,000 savings',cash(r.annualSaving))}
  <p>Savings now earn ${pct(r.deposit)}. These amounts assume unchanged balances and rates for one year.</p></aside></div>`,'breaking')
@@ -289,43 +304,51 @@ function finishRun(){
  archive.push(active);active=null;save();review(archive.length-1)
 }
 function ledger(){
- page('Current run',`<h2>Previous votes</h2>${run(active.votes).map((r,i)=>line(dates[i],pct(r.target)+' · Loan '+pct(r.loan))).join('')}<div class="actions">${primary('Back to the meeting','start()')}</div>`)
+ page('Current run',`<h2>Previous votes</h2>${run(active.votes).map((r,i)=>line(dates[i],rate(r.target)+' · Loan '+pct(r.loan))).join('')}<div class="actions">${primary('Back to the meeting','start()')}</div>`)
 }
 function graph(rows){
  const data=[opening.target,...rows.map(r=>r.target)],fed=[opening.target,...actual]
- const coords=a=>a.map((v,j)=>[58+468/rounds.length*j,25+(600-v)*.68])
+ const top=Math.ceil(Math.max(...data,...fed)/200)*200
+ const y=v=>175-v/top*150
+ const coords=a=>a.map((v,j)=>[58+468/rounds.length*j,y(v)])
  function curve(a,c,d){
  const xy=coords(a)
  return `<polyline points="${xy.map(p=>p.join(',')).join(' ')}" fill="none" stroke="${c}" stroke-width="4" stroke-dasharray="${d}"/>${xy.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="5" fill="${c}"/>`).join('')}`
  }
  return `<figure class="compare"><figcaption>Federal funds target &nbsp; · &nbsp; <b style="color:#a0331d">Your votes</b> &nbsp; / &nbsp; <b style="color:#185c68">Fed (dashed)</b></figcaption>
- <svg viewBox="0 0 562 220" role="img" aria-label="Target rates by meeting. Exact values follow.">${[600,500,400].map(v=>`<text x="5" y="${30+(600-v)*.68}">${v/100}%</text><path d="M48 ${25+(600-v)*.68}h492" stroke="#bbb3a6"/>`).join('')}
- ${curve(data,'#a0331d','none')}${curve(fed,'#185c68','7 6')}${['Start',...dates.map(d=>d.slice(0,3))].map((s,i)=>`<text x="${58+468/rounds.length*i}" y="211" text-anchor="middle">${s}</text>`).join('')}</svg></figure>`
+ <svg viewBox="0 0 562 220" role="img" aria-label="Target rates by meeting. Exact values follow.">${[top,top/2,0].map(v=>`<text x="5" y="${y(v)+5}">${v/100}%</text><path d="M48 ${y(v)}h492" stroke="#bbb3a6"/>`).join('')}
+ ${curve(data,'#a0331d','none')}${curve(fed,'#185c68','7 6')}${['Start',...dates.map((d,i)=>rounds.length>5?String(i+1):d.split(',')[0])].map((s,i)=>`<text x="${58+468/rounds.length*i}" y="211" text-anchor="middle">${s}</text>`).join('')}</svg></figure>`
 }
 function review(k){
  const a=archive[k],{history:rows,state:last,score:match}=replay(a.votes)
- page('The Last Edition · Run '+(k+1),`<div class="dateline">${dates.at(-1)} 2007 · Classroom scenario</div>
+ page('The Last Edition · Run '+(k+1),`<div class="dateline">${dates.at(-1)} · Classroom scenario</div>
  <h2 class="headline">${last.affordable?'New press gets the green light':'Printer puts expansion on hold'}</h2>
- <div class="scoreline"><b>${k?'Practice':'Forecast score'} · ${match} / ${rounds.length}</b><span>One point per correct loan forecast. The Fed path is shown for comparison.</span></div>
+ <div class="scoreline"><b>${k?'Practice':'Forecast score'} · ${match} / ${rounds.length}</b><span>One point per correct loan forecast. Fed comparisons use the top of the target range from December 2008.</span></div>
  <div class="split"><section>${graph(rows)}
- ${rows.map((r,i)=>line(dates[i],pct(r.target)+' / '+pct(actual[i]))).join('')}
- <p>Both paths began at ${pct(opening.target)}. Your starting point for each later vote depended on the last one.</p></section>
+ ${rows.map((r,i)=>line(dates[i],rate(r.target)+' / '+rate(actual[i]))).join('')}
+ ${rounds.some(r=>r.qe)?'<p>In 2009 the Fed kept its target range at 0–0.25% and supported credit through securities purchases. The chart tracks rates only.</p>':''}
+ <p>Both paths began at ${rate(opening.target)}. Each decision sets the starting point for the next one.</p></section>
  <section><small>Loan forecasts · ${match} of ${rounds.length} matched</small>
  <p>The bank quoted the printer annual interest of <strong>${cash(last.annualLoan)}</strong>. The retiree would earn <strong>${cash(last.annualSaving)}</strong> a year at the final rate.</p>
- ${rows.map((r,i)=>line(dates[i],predict[r.forecast]+' forecast · '+pct(r.loan)+' loan')).join('')}
+ ${rows.map((r,i)=>line(dates[i],(r.purchases==null?'':r.purchases?'Buy · ':'No buys · ')+predict[r.forecast]+' forecast · '+pct(r.loan)+' loan')).join('')}
  ${a.view==null?'':`<p>After the revision you were <b>${views[a.view].toLowerCase()}</b> about hiring. The new estimate referred to August, before your first vote.</p>`}
  </section></div>
- <details><summary>Assumptions and historical sources</summary><p>Only the Fed targets and published releases represent history. The fictional bank adds the assigned margin (${rounds.map(r=>pct(r.margin)).join(', ')}) to the average of consecutive targets. Deposits earn one point below target. The model does not predict recessions.</p>
- <a href="${bls}" target="_blank" rel="noopener">Payroll revision ↗</a> &nbsp; ${rounds.map((r,i)=>`<a target="_blank" rel="noopener" href="https://www.federalreserve.gov/newsevents/pressreleases/monetary2007${r.id.slice(5).replace('-','')}a.htm">${dates[i]} ↗</a>`).join(' &nbsp; ')}</details>
- <div class="actions">${!allowed?'':active?primary('Continue practice','start()'):primary(rounds.length>1?'Practice from '+dates[1].split(' ')[0]:'Practice again','branch('+k+')')}<button onclick="journal()">My decisions</button><button onclick="box.close()">Finish</button></div>`)
+ <details><summary>Assumptions and historical sources</summary><p>Only the Fed targets and published releases represent history. The fictional bank adds the assigned margin (${rows.map(r=>pct(r.margin)).join(', ')}) to the average of consecutive targets. The 2009 purchase effect is illustrative. Deposit rates cannot fall below zero. The model does not predict recessions.</p>
+ <a href="https://www.federalreservehistory.org/essays/great-recession-of-200709" target="_blank" rel="noopener">Crisis timeline ↗</a> &nbsp; <a href="${bls}" target="_blank" rel="noopener">Payroll revision ↗</a> &nbsp; ${rounds.map((r,i)=>`<a target="_blank" rel="noopener" href="https://www.federalreserve.gov/newsevents/pressreleases/monetary${r.source}.htm">${dates[i]} ↗</a>`).join(' &nbsp; ')}</details>
+ <div class="actions">${!allowed?'':active?primary('Continue practice','start()'):practicePicker(k)}<button onclick="journal()">My decisions</button><button onclick="box.close()">Finish</button></div>`)
 }
-function branch(k){
- if(active)return
- active={stage:'meeting',votes:economy.branch(archive[k].votes,(rounds[1]||rounds[0]).id),view:archive[k].view};vote()
+function practicePicker(k){
+ if(rounds.length===1)return primary('Practice again','branch('+k+',0)')
+ return `<label>Practice from <select id="checkpoint">${dates.map((date,i)=>`<option value="${i}" ${i===1?'selected':''}>${date}</option>`).join('')}</select></label>
+ ${primary('Start practice',"branch("+k+",Number(get('checkpoint').value))")}`
+}
+function branch(k,index=rounds.length>1?1:0){
+ if(active||!allowed||!rounds[index])return
+ active={stage:'meeting',votes:economy.branch(archive[k].votes,rounds[index].id),view:index?archive[k].view:null};vote()
 }
 function journal(){
  if(!allowed)return start()
  page('Session history',`<div class="dateline">First run recorded · Practice stays here</div><h2 class="headline">My decisions</h2>
- ${archive.map((a,i)=>`<button class="entry" onclick="review(${i})"><span>${i?'Practice '+i:'Class submission'}</span><span>${run(a.votes).map(r=>pct(r.target)).join(' → ')}</span>${icon('out')}</button>`).join('')||'<p>Complete three meetings to compare your decisions with history.</p>'}
+ ${archive.map((a,i)=>`<button class="entry" onclick="review(${i})"><span>${i?'Practice '+i:'Class submission'}</span><span>${a.votes.length>4?a.votes.length+' votes · '+rate(run(a.votes).at(-1).target):run(a.votes).map(r=>rate(r.target)).join(' → ')}</span>${icon('out')}</button>`).join('')||'<p>Complete your assigned meetings to compare your decisions with history.</p>'}
  <div class="actions">${entryAction()}</div>`)
 }

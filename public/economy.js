@@ -1,45 +1,59 @@
-// 2007 teaching model, version 1. Rates in basis points. Interest is annualized.
+// Rates and fictional lending margins in basis points. After December 2008
+// the comparison series uses the upper bound of the federal funds range.
+const calendar=[
+ ['2007-09-18',1,'Housing cracks',475,225,'A printer needs a new press. Its bank is reconsidering the loan as houses sit unsold.'],
+ ['2007-10-31',1,'A second look',450,225,'Hiring looks stronger after a revision. September’s decision is still working through the bank.'],
+ ['2007-12-11',2,'Credit tightens',425,250,'The bank wants a bigger cushion against losses. A retiree relies on interest from the same bank.'],
+ ['2008-01-22',2,'An emergency call',350,300,'The outlook has weakened before the scheduled meeting. The printer has a week to renew a credit line. How much can you do now?'],
+ ['2008-01-30',2,'Eight days later',300,325,'More borrowers are struggling to qualify. Last week’s vote is still passing through to loan quotes.'],
+ ['2008-03-18',3,'Bear Stearns',225,425,'JPMorgan has agreed to buy Bear Stearns. Lenders are nervous about who can repay them. The printer’s bank raises its margin.'],
+ ['2008-04-30',3,'A costly pause',200,400,'Spending is weak, but energy prices are climbing. The shop faces a higher delivery bill even if borrowing gets cheaper.'],
+ ['2008-09-16',4,'After Lehman',200,500,'Lehman Brothers filed for bankruptcy yesterday. The shop’s bank wants more protection against losses. Inflation is still a concern.'],
+ ['2008-10-08',5,'A coordinated response',150,575,'Central banks are consulting across borders. Customers are delaying orders. Will a cut reach the shop if the bank widens its margin?'],
+ ['2008-10-29',5,'Orders dry up',100,600,'Households are pulling back on spending. A cheaper loan matters less if the printer cannot find enough work.'],
+ ['2008-12-16',6,'The lower bound',25,575,'Production and employment are falling. The lowest setting here represents a 0–0.25% range. What room do you have left?'],
+ ['2009-03-18',7,'Beyond rate cuts',25,525,'The Fed can buy longer-term securities to ease credit conditions. Would you support purchases as well as setting the overnight rate?'],
+ ['2009-06-24',7,'Signs of stability',25,450,'The contraction appears to be slowing. The bank is easing its terms. Should purchase support continue?'],
+ ['2009-12-16',8,'A fragile recovery',25,375,'Activity is picking up, but employers remain reluctant to hire. The printer must decide whether to order the press.']
+].map(([id,chapter,title,actual,margin,scene],i)=>({
+ id,chapter,title,actual,margin,scene,qe:i>=11,
+ date:new Date(id+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}),
+ source:id.replaceAll('-','')+(['2008-01-22','2008-12-16'].includes(id)?'b':'a')
+}))
+
 function creditModel({first=1,last=3,policy=15,shockMeeting=0,shockBp=0}={}){
- if(![1,2,3].includes(first)||![1,2,3].includes(last)||last<first||
-    ![15,14,7,6,12].includes(policy)||![-50,-25,0,25,50].includes(shockBp)||
+ if(!Number.isInteger(first)||!Number.isInteger(last)||first<1||last>calendar.length||last<first||
+    ![31,15,14,7,6,12].includes(policy)||![-50,-25,0,25,50].includes(shockBp)||
     (shockBp ? !Number.isInteger(shockMeeting)||shockMeeting<first||shockMeeting>last : shockMeeting!==0))
    throw Error('Invalid assignment')
- const moves=Object.freeze([-50,-25,0,25].filter((_,i)=>policy & (1<<i)))
- const opening=[
-   {target:525,loan:725,margin:200,deposit:425},
-   {target:475,loan:725,margin:225,deposit:375,move:-50},
-   {target:450,loan:687.5,margin:225,deposit:350,move:-25}
- ][first-1]
- const rounds=[
-  {id:'2007-09-18',date:'September 18',margin:225,actual:475,
-   scene:'A printer needs a loan for a new press. The bank is reconsidering its terms.'},
-  {id:'2007-10-31',date:'October 31',margin:225,actual:450,
-   scene:'The revised jobs estimate suggests stronger hiring. September’s decision can still affect the printer’s quote.'},
-  {id:'2007-12-11',date:'December 11',margin:250,actual:425,
-   scene:'The printer needs a final quote. A retiree also depends on deposit interest.'}
- ].slice(first-1,last).map((r,i)=>{
+ const moves=Object.freeze([-75,-50,-25,0,25].filter((_,i)=>policy & [16,1,2,4,8][i]))
+ let opening={target:525,loan:725,margin:200,deposit:425}
+ for(const r of calendar.slice(0,first-1)){
+   const margin=r.margin-(r.qe?25:0)
+   opening={target:r.actual,move:r.actual-opening.target,deposit:Math.max(0,r.actual-100),
+     loan:(opening.target+r.actual)/2+margin,margin,purchases:r.qe||null}
+ }
+ const rounds=calendar.slice(first-1,last).map((r,i)=>{
    const shock=first+i===shockMeeting?shockBp:0
-   return {...r,shock,margin:r.margin+shock,
-     title:i===0?'Set the rate.':i===last-first?'One last vote.':'Stay the course?',
-     after:first+i===1 && last>1?'news':'effect'}
+   return {...r,shock,margin:r.margin+shock,after:first+i===1 && last>1?'news':'effect'}
  })
  function advance(previous,round,decision,index){
-   const {move,forecast,meeting,concern}=decision
-   if(!moves.includes(move)||![0,1,2].includes(forecast))throw Error('Invalid choice')
-   // Pure rate projections can omit meeting metadata. Saved ballots must be ordered.
+   const {move,forecast,meeting,concern,purchases}=decision
+   const target=previous.target+move
+   if(!moves.includes(move)||target<25||![0,1,2].includes(forecast)||
+      (round.qe?typeof purchases!=='boolean':purchases!=null))throw Error('Invalid choice')
    if(meeting!==undefined && (meeting!==index+1 ||
       (first!==1||index===0 ? concern!=null : ![0,1,2].includes(concern)) ||
       (index>1 && previous.concern!==concern)))throw Error('Invalid ballot')
-   const target=previous.target+move
-   const margin=round.margin
+   const margin=round.margin-(purchases?25:0)
    const loan=(target+previous.target)/2+margin
-   const deposit=target-100
+   const deposit=Math.max(0,target-100)
    const annualLoan=loan*10,annualSaving=deposit*5
    const outcome=Math.sign(loan-previous.loan)+1
-   return {state:{target,margin,loan,deposit,annualLoan,annualSaving,outcome,forecast,move,concern,
+   return {state:{target,margin,loan,deposit,annualLoan,annualSaving,outcome,forecast,move,concern,purchases,
      previous,affordable:annualLoan<=7000},points:Number(outcome===forecast)}
  }
- const engine=createSimulation({id:'2007',version:1,opening,rounds,advance})
+ const engine=createSimulation({id:'2007',version:last>3||policy===31?2:1,opening,rounds,advance})
  return Object.freeze({...engine,moves,dates:rounds.map(r=>r.date),actual:rounds.map(r=>r.actual),
    run:decisions=>engine.replay(decisions).history})
 }

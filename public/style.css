@@ -62,3 +62,5 @@ summary{cursor:pointer;font-weight:700;padding:12px 0}.print details{border-top:
 .scoreline b{color:#982f12;font:2.25rem Head, sans-serif;white-space:nowrap}
 @media(max-width:540px){.entry{grid-template-columns:1fr auto}.entry span:nth-child(2){grid-row:2}.scoreline{align-items:flex-start;flex-direction:column}}
 .screen .transport,.screen #copy{padding-inline:3vw}
+.print #checkpoint{font:inherit;color:#211d18;background:transparent;border:1px solid #928779;border-radius:5px;padding:10px}
+@media(max-width:540px){.desk .options{flex-wrap:wrap}.desk .options button{flex:1 1 29%}.film-bar h1{font-size:34px}}
