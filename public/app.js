@@ -130,7 +130,9 @@ if(typeof IntersectionObserver!=='undefined'){
  },{threshold:0.1})
  observer.observe(get('ambient'))
 }
-const {moves,rounds,actual,dates,opening,run,replay}=economy
+const {moves,actual,dates,opening}=economy
+let {rounds,run,replay}=economy
+let liveShocks={}
 const pct=n=>(n/100).toFixed(n%1===0?2:3)+'%'
 const cash=n=>'$'+n.toLocaleString('en-US',{maximumFractionDigits:2})
 const stepName=m=>m===0?'Hold':(m<0?'Cut ':'Raise ')+(Math.abs(m)/100).toFixed(2)
@@ -167,6 +169,18 @@ window.addEventListener('message', event=>{
    const votes=teaching?[]:(msg.votes||[])
    try{
      if(!Array.isArray(votes)||votes.some((v,i)=>v?.meeting!==i+1))throw Error('Invalid saved order')
+     // Only committed shocks are sent. Never remove one on an older polling response.
+     const changes=Object.entries(msg.live||{}).filter(([key])=>!liveShocks[key])
+     if(changes.length){
+       const updated={...liveShocks,...Object.fromEntries(changes)}
+       const revised=creditModel(assignmentRules,updated)
+       revised.replay(votes)
+       liveShocks=updated
+       economy=revised
+       ;({rounds,run,replay}=economy)
+       if(!pending&&active?.stage==='meeting'&&box.open&&box.className==='meeting'&&
+          changes.some(([key])=>Number(key)===active.votes.length+1))vote()
+     }
      replay(votes)
    }catch{
      allowed=false
@@ -239,7 +253,7 @@ function vote(){
  available=moves.filter(m=>prev.target+m>=25)
  page('Meeting '+(n+1)+' / '+rounds.length,`<div class="cabinet"><div class="desk">${trail(n)}<h2>${title}</h2>
  <p>${scene}</p>
- ${next.shock?`<p><b>Credit shock</b> · The bank’s margin is ${Math.abs(next.shock)} bp ${next.shock>0?'above':'below'} baseline for this meeting only. The quote includes it.</p>`:''}<small>Federal funds target · ${rate(prev.target)}</small>
+ ${next.shock?`<p><b role="alert">${next.liveBp?'Live credit update · Review your vote':'Credit shock'}</b> · The bank’s margin is ${Math.abs(next.shock)} bp ${next.shock>0?'above':'below'} baseline for this meeting only. The quote includes it.</p>`:''}<small>Federal funds target · ${rate(prev.target)}</small>
  ${options(0,available.map(m=>stepName(m)+'<br>'+rate(prev.target+m)))}
  ${next.qe?`<p>Quantitative easing (QE) · Buy longer-term securities? In this model, purchases reduce the margin by 25 bp for this round only.</p>${options(3,['No purchases','Buy securities'])}`:''}
  <p>Compared with ${n?'the last quote':'today'}, will the printer’s loan rate fall, stay flat or rise?</p>
@@ -254,7 +268,7 @@ function line(name,value){return `<div class="ledger"><span>${name}</span><b>${v
 function castVote(){
  if(!active||active.stage!=='meeting'||choice===null||pred===null||(rounds[active.votes.length]?.qe&&purchases===null))return
  if(!allowed||pending)return
- const vote={meeting:active.votes.length+1,move:available[choice],purchases,forecast:pred,concern:active.view}
+ const vote={meeting:active.votes.length+1,liveBp:rounds[active.votes.length].liveBp,move:available[choice],purchases,forecast:pred,concern:active.view}
  if(archive.length)return accept(vote)
  const id=crypto.randomUUID()
  pending={id,vote}
@@ -287,6 +301,7 @@ function effect(){
  const change=v=>v===0?'0':(v>0?'+':'−')+Math.abs(v)
  page(dates[n]+' vote · Model result',`<div class="cabinet"><div class="desk"><small>Print shop · Simulated loan quote</small><h2>${headline}</h2>
  <div class="bigquote">${pct(p.loan)} → ${pct(r.loan)}</div>
+ ${rounds[n].liveBp?`<p>For this meeting, the bank’s change alone ${rounds[n].liveBp>0?'added':'removed'} ${cash(Math.abs(rounds[n].liveBp)*10)} in annual interest.</p>`:''}
  <p>You predicted <b>${predict[r.forecast].toLowerCase()}</b>. ${r.forecast===r.outcome?'That matches the quote.':'Check how the bank’s margin and delayed changes affected the quote.'}</p>
  <p>${comparison}</p>
  ${r.purchases==null?'':`<p>${r.purchases?'Your purchases lower':'Purchases would have lowered'} annual interest by $250 in this model.</p>`}
@@ -332,7 +347,7 @@ function review(k){
  <p>Both paths began at ${rate(opening.target)}. Each decision sets the starting point for the next one.</p></section>
  <section><small>Loan forecasts · ${match} of ${rounds.length} matched</small>
  <p>The bank quoted the printer annual interest of <strong>${cash(last.annualLoan)}</strong>. The retiree would earn <strong>${cash(last.annualSaving)}</strong> a year at the final rate.</p>
- ${rows.map((r,i)=>line(dates[i],(r.purchases==null?'':r.purchases?'Buy · ':'No buys · ')+predict[r.forecast]+' forecast · '+pct(r.loan)+' loan')).join('')}
+ ${rows.map((r,i)=>line(dates[i]+(rounds[i].liveBp?' · Live margin '+signed(rounds[i].liveBp,0)+' bp':''),(r.purchases==null?'':r.purchases?'Buy · ':'No buys · ')+predict[r.forecast]+' forecast · '+pct(r.loan)+' loan')).join('')}
  ${a.view==null?'':`<p>After the revision you were <b>${views[a.view].toLowerCase()}</b> about hiring. The new estimate referred to August, before your first vote.</p>`}
  </section></div>
  <details><summary>Assumptions and historical sources</summary><p>Only the Fed targets and published releases represent history. The fictional bank adds the assigned margin (${rows.map(r=>pct(r.margin)).join(', ')}) to the average of consecutive targets. The 2009 purchase effect is illustrative. Deposit rates cannot fall below zero. The model does not predict recessions.</p>
