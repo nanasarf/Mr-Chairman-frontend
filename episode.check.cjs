@@ -315,3 +315,27 @@ assert.equal(sent.length,recorded)
 notify({...init,votes:saved,enabled:false,finished:true})
 assert.doesNotMatch(evaluate('forecastReview(0,run(archive[0].votes))'),/Practice from here/)
 console.log('Forecast feedback, streaks, checkpoint scoring and classroom isolation passed')
+
+for(const summary of [report,qeReport]){
+ for(const m of summary.meetings){
+  assert.equal(m.cases.reduce((n,c)=>n+c.count,0),m.count)
+  assert.equal(m.cases.reduce((n,c)=>n+c.misses,0),m.count-m.hits)
+  m.cases.forEach((c,i)=>{
+   assert.equal(c.forecasts.reduce((a,b)=>a+b,0),c.count)
+   assert.equal(c.forecasts[c.outcome],c.count-c.misses)
+   assert.equal(Math.sign(c.policy+c.margin)+1,c.outcome)
+   assert.ok(!i||m.cases[i-1].misses>=c.misses)
+   assert.ok(!('student' in c))
+  })
+ }
+}
+const discussion=analyze({rules:{last:3},votes:[-50,0,-50].flatMap((move,i)=>[
+ {student:String(i),move,meeting:1,forecast:i,concern:null},
+ {student:String(i),move:0,meeting:2,forecast:1,concern:1}
+])})
+assert.equal(discussion.meetings[1].cases.length,2)
+assert.equal(discussion.meetings[1].cases[0].policy,-25)
+assert.equal(discussion.meetings[1].cases[0].misses,2)
+assert.equal(discussion.meetings[2].cases.length,0)
+assert.equal(analyze({...inputs,scores:{a:-1,b:inputs.scores.b}}).meetings[0].count,2)
+console.log('Discussion grouping, delayed transmission and score mismatch checks passed')
