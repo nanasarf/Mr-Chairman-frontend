@@ -266,12 +266,12 @@ window.addEventListener('message', event=>{
    }
    if(pending&&votes.length>=pending.vote.meeting){
      // A read can beat the receipt, or another tab may have saved a different vote.
-     const attempted=pending.vote
+     const attempted=pending.vote,reason=pending.reason
      const saved=votes[attempted.meeting-1]
      pending=null
      if(votes.length===attempted.meeting&&allowed&&
         ['move','forecast','concern','purchases'].every(key=>(saved[key]??null)===(attempted[key]??null))){
-       accept(saved)
+       accept(saved,reason)
        return
      }
    }
@@ -287,7 +287,7 @@ window.addEventListener('message', event=>{
    save()
  }
  if(msg?.type==='chairman:receipt'&&pending&&msg.id===pending.id){
-   const ballot=pending.vote
+   const {vote:ballot,reason}=pending
    if(!msg.ok){
      pending.failed=true
      if(changedTerms(ballot)){pending=null;if(allowed)vote();return}
@@ -295,7 +295,7 @@ window.addEventListener('message', event=>{
      return
    }
    pending=null
-   accept(ballot)
+   accept(ballot,reason)
  }
 })
 function changedTerms(ballot){
@@ -314,7 +314,7 @@ function retryVote(){
  if(!allowed||!pending?.failed)return
  const ballot=pending.vote
  if(changedTerms(ballot)){pending=null;vote();return}
- sendVote(ballot)
+ sendVote(ballot,pending.reason)
 }
 function start(){
  if(teaching){
@@ -368,6 +368,82 @@ function bulletin(event){
  }[kind][Number(bp>0)]
  return `<aside class="bulletin" role="alert"><small>Classroom shock · This quarter</small><strong>${eventName(event)}</strong>${story} ${kind==='demand'?'':'The change is in percentage points.'} The bank’s margin is unchanged by this shock.</aside>`
 }
+// The rationale stays with this run in memory. It never changes the ballot or grade.
+const policyGoals=[
+ {goal:'Support jobs',risk:'Higher unemployment',label:'Unemployment · 2Q',value:r=>macro.impulse(r).unemployment},
+ {goal:'Slow inflation',risk:'Higher inflation',label:'CPI inflation · 2Q',value:r=>macro.impulse(r).prices},
+ {goal:'Ease borrowing costs',risk:'Costlier loans',label:'Shop interest · yearly',value:r=>r.annualLoan},
+ {goal:'Protect savings income',risk:'Less savings income',label:'Saver income · yearly',value:r=>r.annualSaving}
+]
+function priorities(){
+ return `<fieldset class="priorities"><legend>Why this vote? · Practice only</legend>
+ <label>Priority<select id="priority" onchange="updateRisk(this.value)"><option value="">Choose a goal</option>
+ ${policyGoals.map((g,i)=>`<option value="${i}">${g.goal}</option>`).join('')}</select></label>
+ <label>Risk to watch<select id="risk" disabled><option value="">Choose a risk</option></select></label>
+ </fieldset>`
+}
+function updateRisk(value){
+ const risk=get('risk'),before=risk.value
+ risk.disabled=value===''
+ risk.innerHTML='<option value="">Choose a risk</option>'+policyGoals.map((g,i)=>
+   String(i)===value?'':`<option value="${i}">${g.risk}</option>`).join('')
+ if(value!==''&&before!==value)risk.value=before
+}
+function readPriority(){
+ const raw=get('priority')?.value,risk=get('risk')?.value
+ if(!raw||!policyGoals[raw])return null
+ return {goal:Number(raw),risk:risk&&risk!==raw&&policyGoals[risk]?Number(risk):null}
+}
+// Prefer unchanged policy, then nearby alternatives that move the goal. At the rate
+// floor a policy menu may leave only one feasible action.
+function policyAlternative(model,votes,n,goal){
+ const prefix=votes.slice(0,n),vote=votes[n],row=model.run([...prefix,vote])[n]
+ const candidates=[]
+ for(const move of model.moves){
+   if(row.previous.target+move<25)continue
+   for(const purchases of model.rounds[n].qe?[false,true]:[null]){
+     if(move===vote.move&&purchases===(vote.purchases??null))continue
+     const other=model.run([...prefix,{...vote,move,purchases}])[n]
+     const same=policyGoals[goal].value(row)===policyGoals[goal].value(other)
+     const distance=Math.abs(move-vote.move)+(purchases!==(vote.purchases??null)?25:0)
+     const baseline=move===0&&!!purchases===!!row.previous.purchases
+     candidates.push({other,same,baseline,distance})
+   }
+ }
+ candidates.sort((a,b)=>Number(a.same)-Number(b.same)||Number(b.baseline)-Number(a.baseline)||a.distance-b.distance)
+ return candidates[0]?.other
+}
+function policyReason(attempt,n,row){
+ const reason=attempt.reasons?.[n]
+ if(!reason||n<(attempt.from??0))return ''
+ const {goal,risk}=reason
+ const other=policyAlternative(economy,attempt.votes,n,goal)
+ const heading='<strong>'+policyGoals[goal].goal+'</strong>'+(risk===null?'':' · Watch for '+policyGoals[risk].risk.toLowerCase())
+ if(!other)return heading+'<p>The rate floor leaves no alternative under these class rules.</p>'
+ const name=r=>rate(r.target)+(r.purchases==null?'':r.purchases?' with purchases':' without purchases')
+ function difference(i){
+   const metric=policyGoals[i],delta=metric.value(row)-metric.value(other)
+   const amount=i<2?signed(delta,3)+' pp':(delta>0?'+':'−')+cash(Math.abs(delta))
+   const better=i===3?delta>0:delta<0
+   const meaning=i===goal?(better?'Supports goal':'Works against goal'):(better?'Risk falls':'Risk rises')
+   return line(metric.label,delta===0?'No change':amount+' · '+meaning)
+ }
+ return heading+'<p>Your '+name(row)+' compared with '+name(other)+'. Same shocks.</p>'+
+   difference(goal)+(risk===null?'':difference(risk))+
+   ([goal,risk].some(i=>i!==null&&i<2)?'<p>Model differences after two quarters in percentage points (pp). Both policies stay in place.</p>':'')
+}
+function reasonSummary(attempt,rows){
+ const items=rows.map((r,n)=>{
+   const body=policyReason(attempt,n,r)
+   return body?`<details><summary>${dates[n]} · ${policyGoals[attempt.reasons[n].goal].goal}</summary>${body}</details>`:''
+ }).join('')
+ return items?'<section class="reason-log"><small>Policy trade-offs · Practice only</small>'+items+'</section>':''
+}
+function revealedReason(row,n){
+ const text=policyReason(active,n,row)
+ return text?'<aside class="tradeoff"><small>Another available vote</small>'+text+'</aside>':''
+}
+
 function vote(){
  if(!allowed||pending||(!active&&archive.length))return
  if(!active)active={votes:[],stage:'meeting',view:null}
@@ -384,6 +460,7 @@ function vote(){
  ${next.qe?`<p>Quantitative easing (QE) · Buy longer-term securities? In this model, purchases reduce the margin by 25 bp for this round only.</p>${options(3,['No purchases','Buy securities'])}`:''}
  <p>Compared with ${n?'the last quote':'today'}, will the printer’s loan rate fall, stay flat or rise?</p>
  ${options(1,predict)}
+ ${priorities()}
  <div class="actions"><button class="primary" id="cast" disabled onclick="castVote()">Cast vote ${icon('arrow')}</button>${n?'<button onclick="ledger()">Previous votes</button>':'<button onclick="briefing()">Review briefing</button>'}</div></div>
  <aside class="docket">${forecastTrack(history,active)}<small>Before this vote</small><h3>${dates[n]}</h3>
  ${line('Printer’s loan',pct(prev.loan))}${line('Savings rate',pct(prev.deposit))}${line('Margin before purchases',pct(margin))}
@@ -395,12 +472,13 @@ function castVote(){
  if(!active||active.stage!=='meeting'||choice===null||pred===null||(rounds[active.votes.length]?.qe&&purchases===null))return
  if(!allowed||pending)return
  const vote={meeting:active.votes.length+1,liveBp:rounds[active.votes.length].liveBp,macroShock:rounds[active.votes.length].macroShock,move:available[choice],purchases,forecast:pred,concern:active.view}
- if(archive.length)return accept(vote)
- sendVote(vote)
+ const reason=readPriority()
+ if(archive.length)return accept(vote,reason)
+ sendVote(vote,reason)
 }
-function sendVote(vote){
+function sendVote(vote,reason){
  const id=crypto.randomUUID()
- pending={id,vote}
+ pending={id,vote,reason}
  if(!get('cast')){
    page(dates[vote.meeting-1],'<h2 role="status">Saving your vote…</h2>')
  }else{
@@ -409,7 +487,11 @@ function sendVote(vote){
  }
  window.parent.postMessage({type:'chairman:vote',id,vote},location.origin)
 }
-function accept(vote){
+function accept(vote,reason){
+ if(reason){
+   active.reasons??={}
+   active.reasons[active.votes.length]=reason
+ }
  active.votes.push(vote)
  active.stage=rounds[active.votes.length-1].after||'effect';save();if(active.votes.length===rounds.length)effect();else start()
 }
@@ -639,6 +721,7 @@ function review(k){
  <h2 class="headline">${last.affordable?'New press gets the green light':'Printer puts expansion on hold'}</h2>
  ${forecastReview(k,rows)}
  <section id="learning" tabindex="-1" aria-label="Practice debrief" aria-live="polite">${learningPanel(k,rows)}</section>
+ ${reasonSummary(a,rows)}
  ${pulseSummary(a,rows)}
  ${outlook(k,rows)}
  <div class="split"><section>${graph(rows)}
@@ -705,7 +788,7 @@ function pulseBody(row,n,entry){
 }
 function policyPulse(row){
  const n=active.votes.length-1
- return '<section class="pulse" id="pulse" tabindex="-1" aria-live="polite">'+pulseBody(row,n,active.pulses?.[n])+'</section>'
+ return '<section class="pulse" id="pulse" tabindex="-1" aria-live="polite">'+pulseBody(row,n,active.pulses?.[n])+(active.pulses?.[n]?revealedReason(row,n):'')+'</section>'
 }
 function submitPulse(form,n){
  const answers=indicators.map((_,i)=>form.elements.namedItem('metric'+i).value)
@@ -719,7 +802,7 @@ function recordPulse(n,answers){
  active.pulses??={}
  active.pulses[n]={answers:answers?.slice()??null}
  const panel=get('pulse')
- panel.innerHTML=pulseBody(row,n,active.pulses[n])
+ panel.innerHTML=pulseBody(row,n,active.pulses[n])+revealedReason(row,n)
  panel.focus()
 }
 function pulseSummary(attempt,rows){

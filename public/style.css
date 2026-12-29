@@ -165,3 +165,15 @@ summary{cursor:pointer;font-weight:700;padding:12px 0}.print details{border-top:
 .pulse-log{margin:24px 0;border-bottom:3px double #44362b;padding:12px 0}
 .pulse-log p{font:14px/1.5 Inter}
 .pulse-log .ledger{flex-wrap:wrap;gap:8px}
+
+.priorities{border:0;border-top:1px solid #ffcf7355;margin:18px 0;padding:12px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr));gap:12px;min-width:0}
+.priorities legend{padding-right:12px;color:#ffcf73;font:bold 14px Inter}
+.priorities label{font:14px Inter;min-width:0}
+.priorities select{display:block;width:100%;min-height:44px;margin-top:6px;background:#091815;color:#fffaf0;border:1px solid #fff7;border-radius:4px;font:15px Inter;padding:8px}
+.priorities select:disabled{color:#c0c5c1;border-color:#fff4}
+.priorities select:focus-visible{outline:2px solid #ffcf73;outline-offset:2px}
+.tradeoff{margin-top:16px;padding:16px;border-left:3px solid #ffcf73;background:#081d26;color:#fff}
+.tradeoff small{display:block;margin-bottom:8px}
+.reason-log{margin:18px 0;padding:16px 0;border-bottom:3px double #44362b}
+.reason-log .ledger{flex-wrap:wrap;gap:8px}
+.reason-log p{font:15px/1.5 Inter}
