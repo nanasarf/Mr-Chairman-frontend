@@ -308,7 +308,7 @@ assert.match(summary,/branch\(0,2\)/)
 evaluate('branch(0,2);choice=2;pred=2;castVote();finishRun()')
 const practiceReview=evaluate('forecastReview(1,run(archive[1].votes))')
 assert.match(practiceReview,/Practice 1 · 1 \/ 1/)
-assert.match(practiceReview,/Perfect run/)
+assert.match(practiceReview,/Perfect loan forecasts/)
 assert.match(practiceReview,/\+1 point/)
 assert.equal(evaluate('archive[0].votes[2].forecast'),0)
 assert.equal(sent.length,recorded)
@@ -439,3 +439,40 @@ for(const update of [{live:{1:25}},{macroShocks:{1:{kind:'demand',bp:-50}}}]){
  assert.equal(evaluate('pred'),null)
 }
 console.log('Lost responses, duplicate taps, competing votes and shock recovery passed')
+
+const learning=evaluate('learningCase')
+const support=creditModel({first:12,last:14,policy:31})
+let fallPaths=0
+function checkPurchases(votes){
+ const rows=support.run(votes)
+ if(rows.length<3){
+   for(const move of support.moves)if((rows.at(-1)??support.opening).target+move>=25)
+     for(const purchases of [true,false])checkPurchases([...votes,{move,purchases,forecast:0}])
+   return
+ }
+ fallPaths++
+ const r=rows.at(-1)
+ assert.ok(rows.every(row=>row.outcome===0))
+ const result=learning(rows,0,fallPaths%81)
+ assert.equal(result.forecast,25)
+ const keys=result.cards.map(c=>c.options[c.slot])
+ assert.deepEqual(Array.from(keys),[r.purchases?'Rise':'Fall',r.target===100?'Earns more':'No change','Under budget',
+   ['Fall','Stay flat','Rise'][Math.sign((r.previous.move+r.move)/2)+1]])
+ assert.equal(result.cards.reduce((sum,c)=>sum+c.weight,result.forecast),100)
+}
+checkPurchases([])
+assert.equal(fallPaths,112)
+const practiceRows=run([0,0,0].map(move=>({move,forecast:1})))
+assert.equal(learning(practiceRows).index,0)
+assert.equal(learning(practiceRows,1).index,2)
+assert.equal(learning(practiceRows,1).forecast,13)
+const posted=sent.length
+evaluate('archive=[{votes:[0,0,0].map(move=>({move,forecast:1}))}];learningPanel(0,run(archive[0].votes))')
+for(let i=0;i<4;i++){
+ evaluate('answerLearning(0,'+i+',learningCase(run(archive[0].votes),0,archive[0].learningSeed).cards['+i+'].slot)')
+ evaluate('answerLearning(0,'+i+',0)')
+ assert.equal(evaluate('archive[0].answers.length'),i+1)
+}
+assert.match(evaluate('learningPanel(0,run(archive[0].votes))'),/Learning score · 83 \/ 100/)
+assert.equal(sent.length,posted)
+console.log('112 purchase paths, practice boundaries, answer locks and grade isolation passed')
