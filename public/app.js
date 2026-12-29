@@ -214,9 +214,62 @@ const views=['Less concerned','Just as concerned','More concerned']
 let available=moves,purchases=null
 let archive=[],active=null,revision=null,allowed=false,pending=null
 let teaching=false,assigned=false,finished=false
+// A workbook only contains optional inputs. Official votes always come from /mine.
+let practiceRevision=null,writing=null,queued=false,blocked=false
+function practiceLabel(){
+ return practiceRevision===null?'Practice · Resets on reload':allowed?'Ungraded · Professor sees a summary':'Practice · Changes won’t save'
+}
+function packAttempt(a,original=false){
+ a.learningSeed??=Math.floor(Math.random()*81)
+ return {from:a.from??0,stress:!!a.stress,
+   votes:original?[]:a.votes.map(({meeting,move,forecast,concern,purchases})=>({meeting,move,forecast,concern,purchases})),
+   reasons:a.reasons??{},pulses:a.pulses??{},learningSeed:a.learningSeed,answers:a.answers?.slice()??[],
+   focus:a.focus?.metric==='loan'?3:a.focus?.metric??(a.focus?4:null)}
+}
+function restorePractice(msg){
+ if(teaching||practiceRevision!==null||!Number.isInteger(msg.practiceRevision))return
+ practiceRevision=msg.practiceRevision
+ const book=msg.workbook,base=archive[0]??active
+ if(!book||!base)return
+ const replays=book.replays.map(entry=>{
+   const {focus, ...a}=entry
+   attemptRows(a)
+   a.view=a.votes.at(-1)?.concern??null
+   a.stage=rounds[a.votes.length-1].after
+   if(focus!=null)a.focus={n:a.from,title:focus===3?'Loan forecast':indicators[focus]??'Policy review',
+      metric:focus===3?'loan':focus===4?null:focus,hint:'Revisit your earlier forecast and compare the outcome.'}
+   return a
+ })
+ const {reasons,pulses,learningSeed,answers}=book.original
+ Object.assign(base,{reasons,pulses,learningSeed,answers})
+ for(const a of replays){
+   if(a.votes.length===rounds.length)archive.push(a)
+   else if(allowed)active=a
+ }
+}
+function persistPractice(){
+ if(practiceRevision===null||teaching||!allowed||blocked)return
+ if(writing){queued=true;return}
+ const base=archive[0]??active
+ if(!base?.votes.length)return
+ const runs=archive.slice(1)
+ if(archive.length&&active?.votes.length>active?.from)runs.push(active)
+ writing={type:'chairman:practice',id:crypto.randomUUID(),body:{revision:practiceRevision,meetings:base.votes.length,
+   work:{original:packAttempt(base,true),replays:runs.slice(-10).map(a=>packAttempt(a))}}}
+ window.parent.postMessage(writing,location.origin)
+}
+function practiceReceipt(msg){
+ if(!writing||writing.id!==msg.id)return
+ if(msg.conflict){blocked=true;return}
+ if(msg.revision!==practiceRevision+1)return
+ practiceRevision=msg.revision
+ writing=null
+ if(queued){queued=false;persistPractice()}
+}
+
 function actionLabel(){
  if(teaching)return assigned?(finished?'View results':'Manage assignment'):'Assign simulation'
- if(archive.length && active)return 'Continue practice'
+ if(archive.length && active&&allowed)return 'Continue practice'
  if(archive.length||active?.votes.length===rounds.length)return 'Preview decisions'
  if(!allowed)return active?.votes.length?'Preview decisions':finished?'Finished':assigned?'Paused':'Preview only'
  return active?'Continue simulation':'Start simulation'
@@ -233,6 +286,7 @@ save()
 window.addEventListener('message', event=>{
  if(window.parent===window || event.origin!==location.origin || event.source!==window.parent)return
  const msg=event.data
+ if(msg?.type==='chairman:practice-receipt'){practiceReceipt(msg);return}
  if(msg?.type==='chairman:pause-preview'){stopVideo();return}
  if(msg?.type==='chairman:init'){
    teaching=!!msg.teaching
@@ -284,6 +338,7 @@ window.addEventListener('message', event=>{
      if(votes.length===rounds.length){archive=[active];active=null}
      if(box.open)box.close()
    }
+   restorePractice(msg)
    save()
  }
  if(msg?.type==='chairman:receipt'&&pending&&msg.id===pending.id){
@@ -323,7 +378,7 @@ function start(){
    return
  }
  if(pending){if(pending.failed)showUnconfirmed();return}
- if(!active&&archive.length)return review(0)
+ if(archive.length&&(!active||!allowed))return review(0)
  if(active?.votes.length===rounds.length)return finishRun()
  if(!allowed){
    if(active?.votes.length)page('Recorded decisions','<h2>Saved votes</h2>'+forecastTrack(attemptRows(active),active)+attemptRows(active).map((r,i)=>line(dates[i],rate(r.target)+' · '+predict[r.forecast])).join(''))
@@ -376,7 +431,7 @@ const policyGoals=[
  {goal:'Protect savings income',risk:'Less savings income',label:'Saver income · yearly',value:r=>r.annualSaving}
 ]
 function priorities(){
- return `<fieldset class="priorities"><legend>Why this vote? · Practice only</legend>
+ return `<fieldset class="priorities"><legend>Why this vote? · ${practiceLabel()}</legend>
  <label>Priority<select id="priority" onchange="updateRisk(this.value)"><option value="">Choose a goal</option>
  ${policyGoals.map((g,i)=>`<option value="${i}">${g.goal}</option>`).join('')}</select></label>
  <label>Risk to watch<select id="risk" disabled><option value="">Choose a risk</option></select></label>
@@ -470,7 +525,7 @@ function stressPanel(k,rows){
      '<p>These fictional events affect the shop’s loan only. Each lasts one meeting. The next forecast starts from the resulting quote.</p></section>'
  }
  if(k||!allowed||active||!canStress(rounds))return ''
- return `<section class="stress-panel"><div><small>Optional practice · Resets on reload</small><h3>Bank stress test</h3>
+ return `<section class="stress-panel"><div><small>${practiceLabel()}</small><h3>Bank stress test</h3>
  <p>Replay from the start. ${rounds.length===1?'A funding freeze changes the bank’s quote.':'The bank reacts to your decisions.'} Your class score stays saved.</p></div>
  ${primary('Start stress test','stressTest()')}</section>`
 }
@@ -526,6 +581,7 @@ function accept(vote,reason){
    active.reasons[active.votes.length]=reason
  }
  active.votes.push(vote)
+ if(reason||archive.length)persistPractice()
  active.stage=rounds[active.votes.length-1].after||'effect';save();if(active.votes.length===rounds.length)effect();else start()
 }
 function news(){
@@ -726,7 +782,7 @@ function learningPanel(k,rows){
  const r=rows[index]
  const marks=cards.map((c,i)=>answers[i]===c.slot?c.weight:0)
  const total=forecast+marks.reduce((sum,v)=>sum+v,0)
- const title='<small>Practice only · Resets on reload · '+dates[index]+'</small>'
+ const title='<small>'+practiceLabel()+' · '+dates[index]+'</small>'
  if(answers.length===cards.length)return title+'<h3>Learning score · '+total+' / 100</h3>'+
    line('Loan forecasts',forecast+' / 25')+cards.map((c,i)=>
    '<details><summary>'+c.skill+' · '+marks[i]+' / '+c.weight+'</summary><p>'+c.prompt+'</p><p>You chose '+c.options[answers[i]]+'. '+c.why+'</p></details>').join('')
@@ -745,6 +801,7 @@ function answerLearning(k,i,j){
  if(!c)return
  a.answers??=[]
  a.answers.push(j)
+ persistPractice()
  const panel=get('learning')
  panel.innerHTML='<p><strong>'+(j===c.slot?'Correct · +'+c.weight:'Answer · '+c.options[c.slot])+'</strong> '+c.why+'</p>'+learningPanel(k,rows)
  get('coach').innerHTML=coaching(k,rows)
@@ -852,8 +909,8 @@ function branch(k,index=rounds.length>1?1:0,focus=null){
  active={stage:'meeting',from:index,focus,stress:!!archive[k].stress,votes:attemptModel(archive[k]).branch(archive[k].votes,rounds[index].id),view:index?archive[k].view:null};vote()
 }
 function journal(){
- if(!allowed)return start()
- page('Session history',`<div class="dateline">Class votes saved · Practice lasts until reload</div><h2 class="headline">My decisions</h2>
+ if(!allowed&&!archive.length)return start()
+ page('Session history',`<div class="dateline">${practiceRevision===null?'Practice lasts until reload':'Last 10 practice runs saved while active'}</div><h2 class="headline">My decisions</h2>
  ${archive.map((a,i)=>{
    const rows=attemptRows(a),result=forecastProgress(rows,a.from)
    return `<button class="entry" onclick="review(${i})"><span>${i?(a.stress?'Stress test ':'Practice ')+i+' · '+dates[a.from]:'Class submission'}</span><span>${result.points} / ${result.hits.length} correct · Best streak ${result.best}</span>${icon('out')}</button>`
@@ -883,7 +940,7 @@ function pulseBody(row,n,entry){
    ${indicators.map((name,i)=>`<fieldset><legend>${name}</legend>${directionsMacro.map((label,j)=>`<label><input required type="radio" name="metric${i}" value="${j}"><span>${label}</span></label>`).join('')}</fieldset>`).join('')}
    <div class="pulse-actions"><button class="primary" type="submit">Check forecast</button>
    <button type="button" onclick="recordPulse(${n},null)">Skip &amp; reveal</button></div>
-   <p>Optional practice · Resets on reload</p></form>`
+   <p>${practiceLabel()}</p></form>`
  const {answers}=entry
  const result=projection(row,horizon)
  const hits=result.filter((item,i)=>item.direction===answers?.[i]).length
@@ -911,6 +968,7 @@ function recordPulse(n,answers){
  const row=attemptRows(active)[n]
  active.pulses??={}
  active.pulses[n]={answers:answers?.slice()??null}
+ persistPractice()
  const panel=get('pulse')
  panel.innerHTML=pulseBody(row,n,active.pulses[n])+revealedReason(row,n)
  panel.focus()
