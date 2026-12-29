@@ -42,9 +42,11 @@ export function Chairman({teaching=false,results=false}:{teaching?:boolean;resul
   const {api}=useRuntime();
   const {user}=useAuth();
   const [params,setParams]=useSearchParams();
+  const [request,setRequest]=useState<{scenario:string;room:string;lesson:string}>();
   const browsing=!results && params.get('view')==='library';
   const current=playable.find(s=>s.id===params.get('scenario'))??playable[0];
   function change(key:string,value:string){
+    setRequest(undefined);
     const next=new URLSearchParams(params);
     next.set(key,value);
     if(key==='scenario')next.delete('view');
@@ -54,6 +56,8 @@ export function Chairman({teaching=false,results=false}:{teaching?:boolean;resul
   const rooms=useQuery({queryKey:['user',user!.id,'rooms',path],
     queryFn:({signal})=>api.json<Room[]>('/api/v1/chairman/2007/'+path,{signal}),refetchInterval:30000});
   const room=rooms.data?.find(r=>r.id===params.get('room'))??rooms.data?.[0];
+  // Subscribe to the current trailer's cached assignment without polling other episodes.
+  const cached=useQuery<Progress>({queryKey:['user',user!.id,'/api/v1/chairman/'+current.id+'/'+room?.id,teaching],enabled:false});
   return <section className={'chairman'+(results?' book':'')}>
     {results&&<header><p className="eyebrow">Professor / Gradebook</p><h1>Assignments</h1></header>}
     <div className="controls">
@@ -68,16 +72,21 @@ export function Chairman({teaching=false,results=false}:{teaching?:boolean;resul
       {rooms.isError&&<button onClick={()=>void rooms.refetch()}>Retry classes</button>}
       {results&&<Link to={'/instructor?view=library&room='+(room?.id??'')}>Browse scenarios ↗</Link>}
     </div>
-    {browsing&&<Library select={id=>change('scenario',id)}/>}
+    {browsing&&<Library assigned={teaching&&room&&cached.data?.assigned?
+      {id:current.id,url:'/instructor/assignments?room='+room.id+'#'+current.id}:undefined} select={id=>change('scenario',id)} setup={teaching&&room?(id,lesson)=>{
+      change('scenario',id);
+      setRequest({scenario:id,room:room.id,lesson});
+    }:undefined}/>}
     <div hidden={browsing}>
     {(results?playable:[current]).map(s=><Entry key={[user!.id,path,room?.id,s.id,results].join('/')}
-      scenario={s} room={room} teaching={teaching} results={results}/>)}
+      lessonId={!browsing&&request?.scenario===s.id&&request.room===room?.id?request.lesson:undefined}
+      handled={()=>setRequest(undefined)} scenario={s} room={room} teaching={teaching} results={results}/>)}
     </div>
   </section>;
 }
 
 type Action='assign'|'edit'|'pause'|'resume'|'finish';
-function Entry({scenario,room,teaching,results}:{scenario:Scenario;room?:Room;teaching:boolean;results:boolean}){
+function Entry({scenario,room,teaching,results,lessonId,handled}:{lessonId?:string;handled:()=>void;scenario:Scenario;room?:Room;teaching:boolean;results:boolean}){
   const {api}=useRuntime();
   const {user}=useAuth();
   const navigate=useNavigate();
@@ -98,6 +107,18 @@ function Entry({scenario,room,teaching,results}:{scenario:Scenario;room?:Room;te
     onSuccess:async()=>{await query.refetch();modal.current?.close()}
   });
   const open=(next:Action)=>{update.reset();setDraft(next==='assign'?{...defaults,last:scenario.meetings.length,policy:31}:rules);setAction(next);modal.current?.showModal()};
+  useEffect(()=>{
+    if(!teaching||results||!room||!data||!lessonId)return;
+    const lesson=scenario.lessons.find(l=>l.id===lessonId);
+    handled();
+    if(!lesson)return;
+    if(data.assigned){
+      navigate('/instructor/assignments?room='+room.id+'#'+scenario.id);
+      return;
+    }
+    open('assign');
+    setDraft({...defaults,policy:31,first:lesson.first,last:lesson.last});
+  },[lessonId,room,data,scenario,teaching,results]);
   const editing=action==='assign'||action==='edit';
   const label={assign:'Assign simulation',edit:'Save changes',pause:'Pause assignment',resume:'Resume assignment',finish:'Mark as finished'}[action];
   const status=data?.finished?'Finished':data?.enabled?'Active':data?.assigned?'Paused':'Unassigned';
@@ -121,7 +142,7 @@ function Entry({scenario,room,teaching,results}:{scenario:Scenario;room?:Room;te
     {teaching&&room&&<dialog className="mc-modal" ref={modal} aria-label={label}>
       <form key={action+data?.instructions} onSubmit={e=>{e.preventDefault();update.mutate(editing?String(new FormData(e.currentTarget).get('note')).trim():undefined)}}>
         <p className="eyebrow">{room.name} / {status}</p><h2>{scenario.title}</h2>
-        {editing?<><AssignmentRules value={locked?rules:draft} change={setDraft} dates={scenario.meetings} locked={locked}/><label>Class instructions (optional)<textarea name="note" maxLength={240} defaultValue={data?.instructions} rows={2}/></label></>:
+        {editing?<><AssignmentRules lessons={scenario.lessons} value={locked?rules:draft} change={setDraft} dates={scenario.meetings} locked={locked}/><label>Class instructions (optional)<textarea name="note" maxLength={240} defaultValue={data?.instructions} rows={2}/></label></>:
           <p>{action==='finish'?'This closes voting permanently. Students can review saved decisions. Incomplete attempts stay unranked.':
             action==='pause'?'Voting stops until you resume. Saved decisions stay available.':'Students can continue from their last saved vote.'}</p>}
         {update.isError&&<p role="alert">Could not save. Refresh to check for new votes or assignment changes.</p>}

@@ -1,11 +1,12 @@
+import {Link} from 'react-router-dom';
 import {useState} from 'react';
-import {concepts,findScenarios,initialFilters,library,playable} from './scenarios';
+import {matchingLessons,concepts,findScenarios,initialFilters,library,playable} from './scenarios';
 
 const decades=[...new Set(library.flatMap(({years:[a,b]})=>
   Array.from({length:Math.floor(b/10)-Math.floor(a/10)+1},(_,i)=>(Math.floor(a/10)+i)*10)))].sort();
 const levels=[...new Set(playable.map(s=>s.difficulty))];
 
-export function Library({select}:{select:(id:string)=>void}){
+export function Library({select,setup,assigned}:{assigned?:{id:string;url:string};select:(id:string)=>void;setup?:(id:string,lesson:string)=>void}){
   const [filters,set]=useState(initialFilters);
   const matches=findScenarios(filters);
   const groups=concepts.map(name=>({
@@ -36,13 +37,27 @@ export function Library({select}:{select:(id:string)=>void}){
     </div>
     {groups.map(({name,items})=>items.length>0&&<section key={name}>
       <h2>{name}</h2>
-      {items.map(({id,title,years,episode})=>episode?
-        <button key={id} className="catalog-row released" onClick={()=>select(id)}>
+      {items.map(item=>{
+        const {id,title,years,episode}=item;
+        const lessons=matchingLessons(item,filters);
+        return episode?<div key={id}>
+        <button className="catalog-row released" onClick={()=>select(id)}>
           <span>{years.join('–')}</span><strong>{title}
-            <small>{episode.scope} · {episode.meetings.length} meetings · {episode.difficulty} · ~{episode.minutes} min</small>
+            <small>{episode.scope} · {episode.meetings.length} meetings · {episode.difficulty} · Full scenario ~{episode.minutes} min</small>
           </strong><span>View scenario →</span>
-        </button>:
-        <div key={id} className="catalog-row"><span>{years.join('–')}</span><strong>{title}</strong><span>Planned</span></div>)}
+        </button>
+        {assigned?.id===id?<p>Already assigned · <Link to={assigned.url}>Manage assignment →</Link></p>:setup&&<div className="lesson-list">
+          {lessons.map(l=><button key={l.id} onClick={()=>setup(id,l.id)}>
+            <span><b>{l.title}</b> · ~{l.minutes} min
+              <small>{episode.meetings[l.first-1]} – {episode.meetings[l.last-1]} · {l.last-l.first+1} meetings</small>
+              <small>{l.focus}</small>
+            </span>
+            <strong>Set up →</strong>
+          </button>)}
+        </div>}
+        {!setup&&filters.duration&&<p>{lessons.map(l=>l.title+' · ~'+l.minutes+' min').join(' / ')}</p>}
+        </div>:
+        <div key={id} className="catalog-row"><span>{years.join('–')}</span><strong>{title}</strong><span>Planned</span></div>})}
     </section>)}
   </section>;
 }

@@ -1,3 +1,4 @@
+import type {Lesson} from './scenarios';
 export const defaults={first:1,last:3,policy:15,shockMeeting:0,shockBp:0};
 export type Rules=typeof defaults;
 const policies=new Map([
@@ -13,7 +14,7 @@ export function describe(r:Rules,dates:string[]){
   const shock=r.shockBp?' · '+dates[r.shockMeeting-1]+' margin '+(r.shockBp>0?'+':'')+r.shockBp+' bp':'';
   return (period.length===1?period[0]:period[0]+' – '+period.at(-1))+' · '+policies.get(r.policy)?.split(' · ')[0]+shock;
 }
-export function AssignmentRules({value:r,change,dates,locked}:{value:Rules;change:(r:Rules)=>void;dates:string[];locked:boolean}){
+export function AssignmentRules({value:r,change,dates,locked,lessons}:{lessons:Lesson[];value:Rules;change:(r:Rules)=>void;dates:string[];locked:boolean}){
   const count=r.last-r.first+1;
   function window(first:number,last:number){
     change({...r,first,last,shockMeeting:r.shockBp?Math.max(first,Math.min(last,r.shockMeeting)):0});
@@ -21,14 +22,13 @@ export function AssignmentRules({value:r,change,dates,locked}:{value:Rules;chang
   return <>
     <fieldset className="rule-editor" disabled={locked}>
       <legend>{count} meeting{count===1?'':'s'} · {count} forecast point{count===1?'':'s'}</legend>
-      <label className="wide">Meeting preset<select value={r.first===1&&r.last===14?'full':r.first===1&&r.last===3?'intro':r.first===8&&r.last===11?'panic':r.first===12&&r.last===14?'qe':''}
+      <label className="wide">Meeting preset<select value={lessons.find(l=>l.first===r.first&&l.last===r.last)?.id??''}
         onChange={e=>{
-          const [first,last]=e.target.value==='full'?[1,14]:e.target.value==='intro'?[1,3]:e.target.value==='panic'?[8,11]:[12,14];
-          window(first,last);
+          const lesson=lessons.find(l=>l.id===e.target.value);
+          if(lesson)window(lesson.first,lesson.last);
         }}>
-        <option value="" disabled>Custom dates</option><option value="full">Full crisis · 2007–09</option>
-        <option value="intro">First warnings · 2007</option><option value="panic">Market panic · Fall 2008</option>
-        <option value="qe">Asset purchases · 2009</option>
+        <option value="" disabled>Custom dates</option>
+        {lessons.map(l=><option key={l.id} value={l.id}>{l.title} · ~{l.minutes} min</option>)}
       </select></label>
       <label>Start<select value={r.first} onChange={e=>window(+e.target.value,Math.max(+e.target.value,r.last))}>
         {dates.map((d,i)=><option key={d} value={i+1}>{d}</option>)}

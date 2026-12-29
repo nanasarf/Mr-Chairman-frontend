@@ -245,3 +245,11 @@ body .login-form a{color:#ffc496;text-decoration:underline}
 #main .discussion-answer h3,.discussion-answer b{color:#72dacf}
 #main .discussion header label{width:auto;min-width:0}
 #main .discussion header select{max-width:100%}
+
+.lesson-list{margin:0 0 22px}
+#main .lesson-list button{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;width:100%;padding:16px;border-radius:0;background:#10151e;border-bottom:1px solid #323948;color:#cdd4e0;font:500 .95rem/1.5 system-ui}
+#main .lesson-list button:is(:hover,:focus-visible){background:#1e2736;outline:2px solid #ffc447;outline-offset:-2px}
+.lesson-list b{color:#fff;font-size:1.08rem}
+.lesson-list small{display:block;color:#bfc9d5;font-size:.88rem}
+.lesson-list strong{color:#ffca78;white-space:nowrap}
+@media(max-width:560px){#main .lesson-list button{align-items:flex-start;flex-direction:column}}
