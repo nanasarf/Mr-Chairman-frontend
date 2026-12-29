@@ -253,3 +253,13 @@ body .login-form a{color:#ffc496;text-decoration:underline}
 .lesson-list small{display:block;color:#bfc9d5;font-size:.88rem}
 .lesson-list strong{color:#ffca78;white-space:nowrap}
 @media(max-width:560px){#main .lesson-list button{align-items:flex-start;flex-direction:column}}
+
+#main .trial-modal[open]{display:flex;flex-direction:column;position:fixed;inset:0;width:100%;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:#0b0d12;color:#fff}
+#main .trial-modal::backdrop{background:#0b0d12}
+#main .trial-modal form[hidden]{display:none}
+#main .trial-modal iframe{flex:1 1 auto;min-height:0;height:0}
+.trial-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 4%;border-bottom:1px solid #363b48}
+.trial-bar strong{margin-right:auto;font-size:.95rem;color:#ffca78}
+#main .trial-bar button{padding:9px 14px;min-height:42px}
+.trial-note{padding:10px 4%;max-height:15dvh;overflow:auto;overflow-wrap:anywhere;background:#191e28}
+@media(max-width:600px){.trial-bar strong{width:100%}.trial-bar{justify-content:space-between}}

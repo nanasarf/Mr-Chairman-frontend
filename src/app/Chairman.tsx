@@ -57,7 +57,9 @@ export function Chairman({teaching=false,results=false}:{teaching?:boolean;resul
     queryFn:({signal})=>api.json<Room[]>('/api/v1/chairman/2007/'+path,{signal}),refetchInterval:30000});
   const room=rooms.data?.find(r=>r.id===params.get('room'))??rooms.data?.[0];
   // Subscribe to the current trailer's cached assignment without polling other episodes.
-  const cached=useQuery<Progress>({queryKey:['user',user!.id,'/api/v1/chairman/'+current.id+'/'+room?.id,teaching],enabled:false});
+  const currentUrl='/api/v1/chairman/'+current.id+'/'+room?.id;
+  const cached=useQuery<Progress>({queryKey:['user',user!.id,currentUrl,teaching],enabled:false,
+    queryFn:({signal})=>api.json<Progress>(currentUrl+(teaching?'/results':'/mine'),{signal})});
   return <section className={'chairman'+(results?' book':'')}>
     {results&&<header><p className="eyebrow">Professor / Gradebook</p><h1>Assignments</h1></header>}
     <div className="controls">
@@ -100,6 +102,12 @@ function Entry({scenario,room,teaching,results,lessonId,handled}:{lessonId?:stri
   const locked=!!data?.votes.length||Object.keys(data?.live??{}).length>0||Object.keys(data?.macroShocks??{}).length>0;
   const dates=scenario.meetings.slice(rules.first-1,rules.last);
   const modal=useRef<HTMLDialogElement>(null);
+  const [trial,setTrial]=useState<Trial>();
+  const tryButton=useRef<HTMLButtonElement>(null);
+  function backToSetup(){
+    setTrial(undefined);
+    requestAnimationFrame(()=>tryButton.current?.focus());
+  }
   const update=useMutation({
     mutationFn:(instructions?:string)=>api.json(url+'/assignment',{method:'PUT',body:{
       enabled:action==='assign'||action==='resume'||(action==='edit'&&data?.enabled),
@@ -132,21 +140,27 @@ function Entry({scenario,room,teaching,results,lessonId,handled}:{lessonId?:stri
           {data.votes.length===dates.length?'Submitted':data.enabled?data.votes.length+' / '+dates.length+' votes saved':status}
           {data.instructions&&<span>{data.instructions}</span>}
         </div>}
-        <Episode key={status+JSON.stringify(rules)} url={url} scenario={scenario} teaching={teaching} progress={data}
+        {!trial&&<Episode key={status+JSON.stringify(rules)} url={url} scenario={scenario} teaching={teaching} progress={data}
           refresh={()=>void query.refetch()} manage={()=>{
             if(!room)return navigate('/instructor/classrooms');
             if(data?.assigned)return navigate('/instructor/assignments?room='+room.id+'#'+scenario.id);
             if(data)open('assign');
-          }}/>
+          }}/>}
       </>}
-    {teaching&&room&&<dialog className="mc-modal" ref={modal} aria-label={label}>
-      <form key={action+data?.instructions} onSubmit={e=>{e.preventDefault();update.mutate(editing?String(new FormData(e.currentTarget).get('note')).trim():undefined)}}>
+    {teaching&&room&&<dialog className={trial?'trial-modal':'mc-modal'} ref={modal} aria-label={trial?'Student preview':label}
+      onClose={()=>setTrial(undefined)} onCancel={e=>{if(trial){e.preventDefault();backToSetup()}}}>
+      {trial&&<TrialPlayer scenario={scenario} trial={trial} exit={backToSetup}/>}
+      <form hidden={!!trial} key={action+data?.instructions} onSubmit={e=>{e.preventDefault();if(trial)return;update.mutate(editing?String(new FormData(e.currentTarget).get('note')).trim():undefined)}}>
         <p className="eyebrow">{room.name} / {status}</p><h2>{scenario.title}</h2>
         {editing?<><AssignmentRules lessons={scenario.lessons} value={locked?rules:draft} change={setDraft} dates={scenario.meetings} locked={locked}/><label>Class instructions (optional)<textarea name="note" maxLength={240} defaultValue={data?.instructions} rows={2}/></label></>:
           <p>{action==='finish'?'This closes voting permanently. Students can review saved decisions. Incomplete attempts stay unranked.':
             action==='pause'?'Voting stops until you resume. Saved decisions stay available.':'Students can continue from their last saved vote.'}</p>}
         {update.isError&&<p role="alert">Could not save. Refresh to check for new votes or assignment changes.</p>}
-        <div className="mc-actions"><button type="button" className="quiet" onClick={()=>modal.current?.close()}>Cancel</button><button disabled={update.isPending}>{label}</button></div>
+        <div className="mc-actions"><button type="button" className="quiet" onClick={()=>modal.current?.close()}>Cancel</button>
+          {editing&&<button type="button" ref={tryButton} className="quiet" disabled={update.isPending||!data}
+            onClick={e=>setTrial({rules:locked?rules:draft,live:data?.live,macroShocks:data?.macroShocks,
+              note:String(new FormData(e.currentTarget.form!).get('note')??'').trim()})}>Try as student</button>}
+          <button disabled={update.isPending}>{label}</button></div>
       </form>
     </dialog>}
   </article>;
@@ -196,6 +210,41 @@ function Results({room,scenario,data,status,open,refresh}:{refresh:()=>Promise<u
   </section>;
 }
 
+type Trial=Pick<Progress,'live'|'macroShocks'>&{rules:Rules;note:string};
+function episodeUrl(scenario:Scenario,rules:Rules){
+  return scenario.src+'?'+new URLSearchParams(Object.entries(rules).map(([k,v])=>[k,String(v)]));
+}
+
+// This frame has no classroom URL, API client or access to the roster.
+function TrialPlayer({scenario,trial,exit}:{scenario:Scenario;trial:Trial;exit:()=>void}){
+  const frame=useRef<HTMLIFrameElement>(null);
+  const [attempt,restart]=useState(0);
+  const back=useRef<HTMLButtonElement>(null);
+  useEffect(()=>{
+    back.current?.focus();
+    function receive(e:MessageEvent){
+      const child=frame.current?.contentWindow;
+      if(!child||e.source!==child||e.origin!==location.origin)return;
+      if(e.data?.type==='chairman:vote'&&typeof e.data.id==='string'){
+        child.postMessage({type:'chairman:receipt',id:e.data.id,ok:true},location.origin);
+      }
+    }
+    window.addEventListener('message',receive);
+    return ()=>window.removeEventListener('message',receive);
+  },[]);
+  return <>
+    <div className="trial-bar">
+      <strong>Student preview · Nothing saved</strong>
+      <button className="quiet" onClick={()=>restart(n=>n+1)}>Restart</button>
+      <button ref={back} onClick={exit}>Back to setup</button>
+    </div>
+    {trial.note&&<div className="trial-note">{trial.note}</div>}
+    <iframe key={attempt} title="Lesson preview" ref={frame} src={episodeUrl(scenario,trial.rules)}
+      onLoad={()=>frame.current?.contentWindow?.postMessage({type:'chairman:init',teaching:false,
+        enabled:true,assigned:true,finished:false,votes:[],live:trial.live,macroShocks:trial.macroShocks},location.origin)}/>
+  </>;
+}
+
 function Episode({url,scenario,teaching,progress,manage,refresh}:{url:string;scenario:Scenario;teaching:boolean;progress?:Progress;manage:()=>void;refresh:()=>void}) {
   const frame=useRef<HTMLIFrameElement>(null);
   const [params]=useSearchParams();
@@ -207,7 +256,7 @@ function Episode({url,scenario,teaching,progress,manage,refresh}:{url:string;sce
   const latest=useRef({manage,refresh});
   latest.current={manage,refresh};
   const rules=progress?.assigned?progress.rules??defaults:{...defaults,last:scenario.meetings.length,policy:31};
-  const src=scenario.src+'?'+new URLSearchParams(Object.entries(rules).map(([k,v])=>[k,String(v)]));
+  const src=episodeUrl(scenario,rules);
   const enabled=!teaching&&!!progress?.enabled;
   useEffect(()=>{
     const controller=new AbortController();
