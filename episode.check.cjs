@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict')
 const fs=require('node:fs'),vm=require('node:vm')
-const source=fs.readFileSync('./public/economy.js','utf8')
+const source=['simulation','economy'].map(name=>fs.readFileSync('./public/'+name+'.js','utf8')).join('\n')
 const {run,moves,opening,actual}=vm.runInThisContext(source+';economy')
 let cases=0,wins=0
 for(let a of moves)for(let b of moves)for(let c of moves){
@@ -28,7 +28,7 @@ const el={classList:{toggle:noop},cloneNode:noop,replaceWith:noop,getContext:noo
 const sent=[]
 const parent={postMessage:m=>sent.push(m)}
 let receive
-const context=vm.createContext({document:{getElementById:()=>el,body:el,querySelector:()=>el,querySelectorAll:()=>[]},
+const context=vm.createContext({structuredClone,document:{getElementById:()=>el,body:el,querySelector:()=>el,querySelectorAll:()=>[]},
   matchMedia:()=>({matches:true}),setInterval:noop,clearInterval:noop,crypto:require('node:crypto'),
   window:{parent,addEventListener:(_,listener)=>receive=listener},location:{origin:'https://class.test'}})
 const evaluate=code=>vm.runInContext(code,context)
@@ -66,3 +66,44 @@ notify({...init,enabled:false,teaching:true,assigned:true})
 assert.equal(evaluate('actionLabel()'),'Manage assignment')
 evaluate('start()')
 assert.equal(sent.at(-1).type,'chairman:manage')
+
+// A different subject and timeline must work without monetary policy fields.
+const factory=vm.runInNewContext(source+';createSimulation',{structuredClone})
+const rounds=Array.from({length:8},(_,i)=>({id:'week-'+i,delivery:i===3?0:10}))
+const inventory=factory({id:'stock',version:1,opening:{units:0},rounds,
+  advance(previous,round,sold){
+    const units=previous.units+round.delivery-sold
+    if(units<0)throw Error('insufficient stock')
+    return {state:{units},points:sold}
+  }})
+const sales=Array(8).fill(8)
+assert.equal(inventory.replay(sales.slice(0,3)).score,null)
+assert.equal(inventory.replay(sales.slice(0,3)).next.id,'week-3')
+assert.throws(()=>inventory.replay(sales),/insufficient/)
+sales[3]=6
+assert.equal(inventory.replay(sales).score,62)
+const practice=inventory.branch(sales,'week-3')
+practice.push(0)
+assert.equal(inventory.replay(practice).state.units,6)
+assert.equal(inventory.replay(sales).state.units,8)
+assert.throws(()=>inventory.branch(sales,'unknown'))
+assert.throws(()=>factory({id:'x',version:1,rounds:[{id:'a'},{id:'a'}],advance:noop}))
+
+const simulation=evaluate('economy')
+let paths=0
+for(const a of moves)for(const b of moves)for(const c of moves)for(let code=0;code<27;code++){
+  const votes=[a,b,c].map((move,i)=>({meeting:i+1,move,forecast:Math.floor(code/3**i)%3,concern:i?1:null}))
+  const quotes=[725,750+a/2,750+a+b/2,775+a+b+c/2]
+  const score=votes.filter((v,i)=>Math.sign(quotes[i+1]-quotes[i])+1===v.forecast).length
+  const result=simulation.replay(votes)
+  assert.equal(result.score,score)
+  assert.equal(result.next,null)
+  assert.equal(result.state.loan,quotes[3])
+  paths++
+}
+const first={meeting:1,move:0,forecast:1,concern:null}
+const second={...first,meeting:2,concern:0}
+assert.throws(()=>simulation.replay([second]))
+assert.throws(()=>simulation.replay([first,second,{...second,meeting:3,concern:2}]))
+assert.equal(simulation.replay([first,second]).score,null)
+console.log(paths,'ballot paths and eight-round inventory replay passed')
