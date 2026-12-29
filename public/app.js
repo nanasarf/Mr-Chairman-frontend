@@ -9,20 +9,33 @@ const reports=[
 const predict=['Fall','Stay flat','Rise'];
 function mode(n){
 get('home').innerHTML=`${n===1?'<div class="edition">The Last Edition</div>':''}
-<section class="hero"><img class="scene" alt=""><canvas id="air" aria-hidden="true"></canvas><div><div class="tag">${['Episode 01 &nbsp; / &nbsp; Monetary policy','Special issue &nbsp; · &nbsp; 2007','Federal Reserve &nbsp; / &nbsp; Session 01'][n]}</div>
+<section class="hero"><img class="scene" alt=""><video class="ambient" id="ambient" muted loop playsinline preload="none" src="teaser.mp4" aria-hidden="true"></video><canvas id="air" aria-hidden="true"></canvas><div><div class="tag">${['Episode 01 &nbsp; / &nbsp; Monetary policy','Special issue &nbsp; · &nbsp; 2007','Federal Reserve &nbsp; / &nbsp; Session 01'][n]}</div>
 <h1>${['Before<br>The Vote','Before the Vote','Before the Vote'][n]}</h1>
 <div class="meta">Washington, D.C. <span></span> September 18, 2007</div>
-<div class="actions"><button class="primary" id="launch" onclick="start()">Start simulation ${icon('arrow')}</button><button class="ghost" onclick="trailer()">${icon('play')} Watch trailer · 0:20</button></div></div>
-<div class="reel"><button id="auto" onclick="toggle()"></button><button class="circle" aria-label="Previous scene" onclick="show(slide-1)">${icon('left')}</button><div class="strip">${[0,1,2].map(i=>'<button aria-label="Scene '+(i+1)+'" onclick="show('+i+')"></button>').join('')}</div><button class="circle" aria-label="Next scene" onclick="show(slide+1)">${icon('right')}</button></div></section>
+<div class="actions"><button class="primary" id="launch" onclick="start()" disabled>Preview only ${icon('arrow')}</button><button class="ghost" onclick="trailer()">${icon('play')} Watch trailer · 0:20</button></div></div>
+<div class="reel"><button id="auto" onclick="toggle()"></button><button class="circle" aria-label="Previous scene" onclick="still(slide-1)">${icon('left')}</button><div class="strip">${[0,1,2].map(i=>'<button aria-label="Scene '+(i+1)+'" onclick="still('+i+')"></button>').join('')}</div><button class="circle" aria-label="Next scene" onclick="still(slide+1)">${icon('right')}</button></div></section>
 <section id="files" class="brief"><div class="row"><h2>${['Your briefing','From the desk','Meeting documents'][n]}</h2><small>03 files &nbsp; / &nbsp; Pre-vote</small></div><div class="cards">${reports.map(([img,k,title],i)=>`<button class="card" onclick="report(${i})"><img class="photo" src="${img}.webp" alt=""><span class="circle">${icon('out')}</span><small>${k}</small><strong>${title}</strong></button>`).join('')}</div></section>
 <footer class="row">Principia College · Economics <span>Monetary policy</span></footer>`
 show([0,2,1][n]);if(n===0&&!matchMedia('(prefers-reduced-motion:reduce)').matches)toggle()
 }
 function show(i,auto=false){slide=(i+3)%3;let scene=document.querySelector('.scene');scene.src=slide+'.webp';scene.replaceWith(scene.cloneNode());document.querySelectorAll('.strip button').forEach((b,j)=>b.classList.toggle('active',slide===j));if(!auto){moving=false;sync()}}
+function still(i){
+ const film=get('ambient')
+ film.pause?.()
+ film.hidden=true
+ show(i)
+}
 function toggle(){moving=!moving;sync()}
-function sync(){document.body.classList.toggle("paused",!moving);clearInterval(timer);get('auto').innerHTML=icon(moving?'pause':'play');get('auto').ariaLabel=moving?'Pause reel':'Play reel';if(moving)timer=setInterval(()=>{if(!box.open&&!document.hidden)show(slide+1,true)},11000)}
-function panel(s,kind="film"){box.className=kind;stopVideo();inside.innerHTML=s;if(!box.open)box.showModal();box.scrollTop=0;get('close').focus({preventScroll:true})}
-box.onclose=()=>stopVideo()
+function sync(){
+ const film=get('ambient')
+ if(moving && film.play){
+   film.hidden=false
+   film.muted=true
+   film.play().catch(()=>{film.hidden=true})
+ }else film.pause?.()
+ document.body.classList.toggle("paused",!moving);clearInterval(timer);get('auto').innerHTML=icon(moving?'pause':'play');get('auto').ariaLabel=moving?'Pause reel':'Play reel';if(moving)timer=setInterval(()=>{if(!box.open&&!document.hidden)show(slide+1,true)},11000)}
+function panel(s,kind="film"){get("ambient").pause?.();box.className=kind;stopVideo();inside.innerHTML=s;if(!box.open)box.showModal();box.scrollTop=0;get('close').focus({preventScroll:true})}
+box.onclose=()=>{stopVideo();sync()}
 function primary(title,action){return '<button class="primary" onclick="'+action+'">'+title+icon('arrow')+'</button>'}
 function stopVideo(){get('cinema')?.pause()}
 function trailer(){watch('teaser')}
@@ -32,7 +45,7 @@ async function watch(id){
  panel(`<div class="screen"><div class="slate"><b>Mr. Chairman</b><span>${label} &nbsp; / &nbsp; ${short?'00:20':'01:04'}</span></div>
  <video id="cinema" playsinline controls aria-label="${label}, on-screen text with instrumental music" src="${id}.mp4" poster="${short?0:1}.webp">Use the text version below.</video>
  <div class="transport"><button id="reader" aria-expanded="false" aria-controls="copy">Read text</button>
- ${short?(allowed?primary('Start simulation','start()'):primary('Back','box.close()')):primary('Enter the meeting','vote()')}</div>
+ ${short?entryAction():primary('Enter the meeting','vote()')}</div>
  <div id="copy" hidden></div></div>`)
  const player=get('cinema'),copy=get('copy'),reader=get('reader')
  player.volume=.62
@@ -58,7 +71,7 @@ function page(k,content,kind='print'){
 }
 function report(i){
  const [img,k,title,v,t,src,url]=reports[i]
- page('File 0'+(i+1)+' / 03',`<div class="article"><img src="${img}.webp" alt=""><section><small>${k}</small><h2>${v}</h2><p>${t}</p><p>${url?'<a target="_blank" rel="noopener" href="'+url+'">'+src+' ↗</a>':src}</p><div class="actions">${primary('Start simulation','start()')}<button class="link" onclick="report(${(i+1)%3})">Next file</button></div></section></div>`)
+ page('File 0'+(i+1)+' / 03',`<div class="article"><img src="${img}.webp" alt=""><section><small>${k}</small><h2>${v}</h2><p>${t}</p><p>${url?'<a target="_blank" rel="noopener" href="'+url+'">'+src+' ↗</a>':src}</p><div class="actions">${entryAction()}<button class="link" onclick="report(${(i+1)%3})">Next file</button></div></section></div>`)
 }
 function briefing(){
  if(!allowed)return trailer()
@@ -70,6 +83,13 @@ function briefing(){
  <div class="filmchoice"><button class="primary" onclick="watch('brief')">${icon('play')} Watch briefing · 1:04</button><button onclick="vote()">Enter the meeting ${icon('arrow')}</button></div></section></div>`)
 }
 mode(0)
+if(typeof IntersectionObserver!=='undefined'){
+ const observer=new IntersectionObserver(([entry])=>{
+   if(!entry.isIntersecting)get('ambient').pause()
+   else if(!box.open)sync()
+ })
+ observer.observe(document.querySelector('.hero'))
+}
 const sky=get('air'),ctx=sky.getContext('2d')
 let t=0
 function atmosphere(){
@@ -91,22 +111,37 @@ const cash=n=>'$'+n.toLocaleString('en-US',{maximumFractionDigits:2})
 const stepName=['Cut 0.50','Cut 0.25','Hold','Raise 0.25']
 const views=['Less concerned','Just as concerned','More concerned']
 let archive=[],active=null,revision=null,allowed=false,pending=null
+let teaching=false,assigned=false,finished=false
+function actionLabel(){
+ if(teaching)return assigned?(finished?'View results':'Manage assignment'):'Assign episode'
+ if(archive.length && active)return 'Continue practice'
+ if(archive.length||active?.votes.length===3)return 'Preview decisions'
+ if(!allowed)return active?.votes.length?'Preview decisions':finished?'Finished':assigned?'Paused':'Preview only'
+ return active?'Continue simulation':'Start simulation'
+}
+function canOpen(){return teaching||allowed||archive.length||active?.votes.length}
+function entryAction(){return canOpen()?primary(actionLabel(),'start()'):primary('Back','box.close()')}
 function save(){
  const launch=get('launch')
- launch.disabled=!allowed
- launch.innerHTML=(!allowed?'Preview only':active?'Resume simulation':archive.length?'Review decisions':'Start simulation')+' '+icon('arrow')
+ launch.disabled=!canOpen()
+ launch.innerHTML=actionLabel()+' '+icon('arrow')
+ get('history').hidden=teaching||!canOpen()
 }
 save()
 window.addEventListener('message', event=>{
  if(window.parent===window || event.origin!==location.origin || event.source!==window.parent)return
  const msg=event.data
- if(msg?.type==='chairman:init'&&!allowed&&msg.enabled){
-   run(msg.votes)
-   allowed=true
-   const votes=msg.votes
-   if(votes.length){
+ if(msg?.type==='chairman:init'){
+   teaching=!!msg.teaching
+   assigned=!!msg.assigned
+   finished=!!msg.finished
+   allowed=!teaching && !finished && !!msg.enabled
+   const votes=teaching?[]:(msg.votes||[])
+   run(votes)
+   if(!pending&&!archive.length&&votes.length>(active?.votes.length||0)){
      active={votes,stage:votes.length===1?'news':'effect',view:votes.at(-1).concern}
      if(votes.length===3){archive=[active];active=null}
+     if(box.open)box.close()
    }
    save()
  }
@@ -121,8 +156,18 @@ window.addEventListener('message', event=>{
  }
 })
 function start(){
- if(!allowed||pending)return
+ if(teaching){
+   if(box.open)box.close()
+   window.parent.postMessage({type:'chairman:manage'},location.origin)
+   return
+ }
+ if(pending)return
  if(!active&&archive.length)return review(0)
+ if(active?.votes.length===3)return finishRun()
+ if(!allowed){
+   if(active?.votes.length)page('Recorded decisions','<h2>Saved votes</h2>'+run(active.votes).map((r,i)=>line(dates[i],pct(r.target)+' · '+predict[r.forecast])).join(''))
+   return
+ }
  if(!active)return briefing()
  if(active.stage==='news')return news()
  if(active.stage==='effect')return effect()
@@ -179,7 +224,7 @@ function castVote(){
 }
 function accept(vote){
  active.votes.push(vote)
- active.stage=active.votes.length===1?'news':'effect';save();start()
+ active.stage=active.votes.length===1?'news':'effect';save();if(active.votes.length===3)effect();else start()
 }
 function news(){
  revision=null
@@ -229,6 +274,7 @@ function review(k){
  const match=rows.filter(r=>r.outcome===r.forecast).length
  page('The Last Edition · Run '+(k+1),`<div class="dateline">December 2007 · Classroom scenario</div>
  <h2 class="headline">${last.affordable?'New press gets the green light':'Printer puts expansion on hold'}</h2>
+ <div class="scoreline"><b>${k?'Practice':'Forecast score'} · ${match} / 3</b><span>One point per correct loan forecast. The Fed path is shown for comparison.</span></div>
  <div class="split"><section>${graph(rows)}
  ${rows.map((r,i)=>line(dates[i],pct(r.target)+' / '+pct(actual[i]))).join('')}
  <p>Both paths began at 5.25%. Your starting point for each later vote depended on the last one.</p></section>
@@ -237,17 +283,17 @@ function review(k){
  ${rows.map((r,i)=>line(dates[i],predict[r.forecast]+' forecast · '+pct(r.loan)+' loan')).join('')}
  <p>After the revision you were <b>${views[a.view].toLowerCase()}</b> about hiring. The new estimate referred to August, before your first vote.</p>
  </section></div>
- <details><summary>Assumptions and historical sources</summary><p>Only the Fed targets and published releases represent history. The fictional bank adds margins of 2.25, 2.25 and 2.50 points to the average of consecutive targets. Deposits earn one point below target. No grade or recession prediction is implied.</p>
+ <details><summary>Assumptions and historical sources</summary><p>Only the Fed targets and published releases represent history. The fictional bank adds margins of 2.25, 2.25 and 2.50 points to the average of consecutive targets. Deposits earn one point below target. The model does not predict recessions.</p>
  <a href="${bls}" target="_blank" rel="noopener">Payroll revision ↗</a> &nbsp; ${['0918','1031','1211'].map((d,i)=>`<a target="_blank" rel="noopener" href="https://www.federalreserve.gov/newsevents/pressreleases/monetary2007${d}a.htm">${dates[i]} ↗</a>`).join(' &nbsp; ')}</details>
- <div class="actions">${active?primary('Resume current run','start()'):primary('Practice from October','branch('+k+')')}<button onclick="journal()">My decisions</button><button onclick="box.close()">Finish</button></div>`)
+ <div class="actions">${!allowed?'':active?primary('Continue practice','start()'):primary('Practice from October','branch('+k+')')}<button onclick="journal()">My decisions</button><button onclick="box.close()">Finish</button></div>`)
 }
 function branch(k){
  if(active)return
  active={stage:'meeting',votes:archive[k].votes.slice(0,1),view:archive[k].view};vote()
 }
 function journal(){
- if(!allowed)return trailer()
+ if(!allowed)return start()
  page('Session history',`<div class="dateline">First run recorded · Practice stays here</div><h2 class="headline">My decisions</h2>
  ${archive.map((a,i)=>`<button class="entry" onclick="review(${i})"><span>${i?'Practice '+i:'Class submission'}</span><span>${run(a.votes).map(r=>pct(r.target)).join(' → ')}</span>${icon('out')}</button>`).join('')||'<p>Complete three meetings to compare your decisions with history.</p>'}
- <div class="actions">${primary(active?'Resume simulation':'Start simulation','start()')}</div>`)
+ <div class="actions">${entryAction()}</div>`)
 }
