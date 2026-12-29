@@ -192,3 +192,51 @@ assert.equal(sent.at(-1).vote.liveBp,-50)
 notify({type:'chairman:receipt',id:sent.at(-1).id,ok:true})
 assert.equal(evaluate('run(active.votes)[0].loan'),700)
 console.log('Live repricing, unchanged polls and server acknowledgement passed')
+
+for(const [kind,index] of [['demand',0],['inflation',1],['unemployment',2]]){
+ for(const bp of [-50,-25,25,50]){
+  const event={kind,bp}
+  const scenario=configure({first:1,last:14,policy:31},{},{1:event})
+  const replay=scenario.replay(historic)
+  assert.equal(replay.score,end.score)
+  assert.deepEqual(replay.history,end.history)
+  const points=indicators.path(scenario.rounds,replay.history)
+  assert.deepEqual(points[0].model,points[0].actual)
+  const change=bp/100
+  assert.ok(Math.abs(points[1].imposed[index]-(index?change:points[1].actual[0]*change/100))<1e-8)
+  assert.ok(points[1].policy.every(v=>v===0))
+  assert.ok(Math.abs(points[2].imposed[index]-(index?change*.6:points[2].actual[0]*change*.6/100))<1e-8)
+  if(!index){
+   assert.ok(points[2].imposed[1]*bp>0)
+   assert.ok(points[2].imposed[2]*bp<0)
+  }
+  const mixed=indicators.path(scenario.rounds,holdAll)
+  mixed.forEach((p,q)=>p.model.forEach((v,i)=>{
+   assert.ok(Math.abs(v-tight[q].model[i]-points[q].imposed[i])<1e-8)
+  }))
+ }
+}
+const double=configure({first:4,last:5,policy:31},{},{1:{kind:'inflation',bp:50},2:{kind:'inflation',bp:-25}})
+const sameQuarter=indicators.path(double.rounds,double.run(held.slice(0,2)))
+assert.equal(sameQuarter[1].imposed[1],.25)
+assert.equal(sameQuarter[1].events.length,2)
+assert.throws(()=>configure({},{1:25},{1:{kind:'demand',bp:25}}))
+assert.throws(()=>configure({},{},{1:{kind:'invalid',bp:25}}))
+assert.throws(()=>configure({},{},{1:{kind:'demand',bp:100}}))
+console.log('Macro events, policy attribution, same-quarter shocks and score isolation passed')
+const effects=configure({first:2,last:5},{},{1:{kind:'demand',bp:-50},3:{kind:'unemployment',bp:50}})
+const combined=indicators.path(effects.rounds,effects.run([...held,{meeting:4,move:0,forecast:2,concern:null}]))
+const hiring=combined.find(p=>p.label==='2008 Q1')
+assert.equal(hiring.imposed[2],.7)
+assert.match(evaluate('readout')(hiring,2),/New shocks \+0.50 pp · Earlier shocks \+0.20 pp/)
+evaluate('active=null;archive=[];pending=null;liveShocks={};economy=creditModel();({rounds,run,replay}=economy);vote();choice=2;pred=2')
+const notice={...init,macroShocks:{1:{kind:'inflation',bp:25}}}
+notify(notice)
+assert.equal(evaluate('pred'),null)
+evaluate('choice=2;pred=2')
+notify(notice)
+assert.equal(evaluate('choice'),2)
+evaluate('castVote()')
+assert.equal(sent.at(-1).vote.macroShock.kind,'inflation')
+assert.equal(sent.at(-1).vote.macroShock.bp,25)
+console.log('Open ballot refresh and shock carryover passed')
