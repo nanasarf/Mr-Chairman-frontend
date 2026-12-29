@@ -126,3 +126,20 @@ for(const shockBp of [-50,-25,0,25,50]){
 assert.throws(()=>configure({first:3,last:1}))
 assert.throws(()=>configure({first:2,shockMeeting:1,shockBp:25}))
 console.log(configurations,'configuration checks passed')
+
+const full=configure({first:1,last:14,policy:31})
+const historyMoves=[-50,-25,-25,-75,-50,-75,-25,0,-50,-50,-75,0,0,0]
+const historic=historyMoves.map((move,i)=>({meeting:i+1,move,forecast:0,concern:i?1:null,purchases:i>=11?true:null}))
+const end=full.replay(historic)
+assert.equal(end.score,8)
+assert.equal(end.state.loan,375)
+assert.equal(end.state.deposit,0)
+assert.deepEqual(Array.from(end.history,r=>r.target),Array.from(full.actual))
+assert.throws(()=>full.run([...historic.slice(0,11),{...historic[11],move:-25}]))
+assert.throws(()=>full.run([...historic.slice(0,11),{...historic[11],purchases:null}]))
+for(let i=0;i<14;i++){
+ const start=configure({first:i+1,last:14,policy:31}).opening
+ const prior=full.replay(historic.slice(0,i)).state
+ for(const key of ['target','loan','deposit','margin'])assert.equal(start[key],prior[key])
+}
+console.log('All historical starts, floor, purchase choices and full replay passed')
