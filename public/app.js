@@ -326,7 +326,7 @@ function start(){
  if(!active&&archive.length)return review(0)
  if(active?.votes.length===rounds.length)return finishRun()
  if(!allowed){
-   if(active?.votes.length)page('Recorded decisions','<h2>Saved votes</h2>'+forecastTrack(run(active.votes),active)+run(active.votes).map((r,i)=>line(dates[i],rate(r.target)+' · '+predict[r.forecast])).join(''))
+   if(active?.votes.length)page('Recorded decisions','<h2>Saved votes</h2>'+forecastTrack(attemptRows(active),active)+attemptRows(active).map((r,i)=>line(dates[i],rate(r.target)+' · '+predict[r.forecast])).join(''))
    return
  }
  if(!active)return briefing()
@@ -417,7 +417,7 @@ function policyReason(attempt,n,row){
  const reason=attempt.reasons?.[n]
  if(!reason||n<(attempt.from??0))return ''
  const {goal,risk}=reason
- const other=policyAlternative(economy,attempt.votes,n,goal)
+ const other=policyAlternative(attemptModel(attempt),attempt.votes,n,goal)
  const heading='<strong>'+policyGoals[goal].goal+'</strong>'+(risk===null?'':' · Watch for '+policyGoals[risk].risk.toLowerCase())
  if(!other)return heading+'<p>The rate floor leaves no alternative under these class rules.</p>'
  const name=r=>rate(r.target)+(r.purchases==null?'':r.purchases?' with purchases':' without purchases')
@@ -444,17 +444,49 @@ function revealedReason(row,n){
  return text?'<aside class="tradeoff"><small>Another available vote</small>'+text+'</aside>':''
 }
 
+function attemptModel(attempt){return attempt.stress?economy.stress:economy}
+function attemptRows(attempt){return attemptModel(attempt).run(attempt.votes)}
+function stressTest(){
+ if(!allowed||teaching||active||pending||!archive[0]||!canStress(rounds))return
+ active={stage:'meeting',stress:true,from:0,votes:[],view:null}
+ vote()
+}
+function eventNotice(event){
+ if(!event)return ''
+ return `<aside class="bulletin bank-news" role="status"><small>Practice · This meeting only</small>
+ <strong>${event.title} · ${signed(event.bp,0)} bp</strong>${event.story} The posted margin includes this change.</aside>`
+}
+function eventResult(row){
+ if(!row.event)return ''
+ const {title,bp}=row.event
+ const without=row.annualLoan-bp*10
+ const switchBudget=row.affordable===(without<=7000)?'':row.affordable?' That brings the quote within budget.':' That puts the quote over budget.'
+ return `<p class="bank-result"><b>${title}</b> · ${cash(Math.abs(bp)*10)} ${bp>0?'more':'less'} per year. With the same vote, the bill would have been ${cash(without)} without this event.${switchBudget}</p>`
+}
+function stressPanel(k,rows){
+ if(archive[k].stress){
+   return '<section class="stress-panel"><small>Bank stress test · Practice</small>'+
+     rows.map((row,i)=>row.event?`<details><summary>${dates[i]} · ${row.event.title} · ${signed(row.event.bp,0)} bp</summary><p>${row.event.story}</p>${eventResult(row)}</details>`:'').join('')+
+     '<p>These fictional events affect the shop’s loan only. Each lasts one meeting. The next forecast starts from the resulting quote.</p></section>'
+ }
+ if(k||!allowed||active||!canStress(rounds))return ''
+ return `<section class="stress-panel"><div><small>Optional practice · Resets on reload</small><h3>Bank stress test</h3>
+ <p>Replay from the start. ${rounds.length===1?'A funding freeze changes the bank’s quote.':'The bank reacts to your decisions.'} Your class score stays saved.</p></div>
+ ${primary('Start stress test','stressTest()')}</section>`
+}
+
 function vote(){
  if(!allowed||pending||(!active&&archive.length))return
  if(!active)active={votes:[],stage:'meeting',view:null}
- const {state:prev,next,history}=replay(active.votes),n=history.length
+ const {state:prev,next,history}=attemptModel(active).replay(active.votes),n=history.length
  if(!next)return effect()
  active.stage='meeting';choice=pred=null;save()
- const {scene,title,margin}=next
+ const event=active.stress?economy.stress.eventAt(prev,n):null
+ const {scene,title}=next,margin=next.margin+(event?.bp??0)
  purchases=null
  available=moves.filter(m=>prev.target+m>=25)
- page('Meeting '+(n+1)+' / '+rounds.length,`<div class="cabinet"><div class="desk">${trail(n)}<h2>${title}</h2>
- ${bulletin(next.macroShock)}<p>${scene}</p>
+ page((active.stress?'Stress test · ':'')+'Meeting '+(n+1)+' / '+rounds.length,`<div class="cabinet"><div class="desk">${trail(n)}<h2>${title}</h2>
+ ${eventNotice(event)}${bulletin(next.macroShock)}<p>${scene}</p>
  ${next.shock?`<p><b role="alert">${next.liveBp?'Live credit update · Review your vote':'Credit shock'}</b> · The bank’s margin is ${Math.abs(next.shock)} bp ${next.shock>0?'above':'below'} baseline for this meeting only. The quote includes it.</p>`:''}<small>Federal funds target · ${rate(prev.target)}</small>
  ${options(0,available.map(m=>stepName(m)+'<br>'+rate(prev.target+m)))}
  ${next.qe?`<p>Quantitative easing (QE) · Buy longer-term securities? In this model, purchases reduce the margin by 25 bp for this round only.</p>${options(3,['No purchases','Buy securities'])}`:''}
@@ -574,11 +606,12 @@ function forecastDetail(k,index,rows){
  const matched=r.forecast===r.outcome
  return `<div><b>${dates[index]} · ${matched?'Correct':'Missed'}</b> &nbsp; ${pct(r.previous.loan)} → ${pct(r.loan)}
  <p>You expected the rate to ${predict[r.forecast].toLowerCase()}. ${quoteReason(r)}</p></div>
+ ${eventResult(r)}
  ${k?meetingComparison(run(archive[0].votes)[index],r):''}
- ${allowed&&!active?`<div class="practice-action">${primary('Practice from here','branch('+k+','+index+')')}<span>Class score stays saved</span></div>`:''}`
+ ${allowed&&!active?`<div class="practice-action">${primary(archive[k].stress?'Retry stress test from here':'Practice from here','branch('+k+','+index+')')}<span>Class score stays saved</span></div>`:''}`
 }
 function selectForecast(button,k,index){
- const rows=run(archive[k].votes)
+ const rows=attemptRows(archive[k])
  button.parentElement.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b===button))
  get('forecast-detail').innerHTML=forecastDetail(k,index,rows)
 }
@@ -591,7 +624,7 @@ function forecastReview(k,rows){
  const label=firstMiss===null?'Perfect loan forecasts':best?'Best streak · '+best:'Review your forecasts'
  return `<section class="forecast-review" aria-label="Forecast review">
  <div class="forecast-top"><strong>${k?'Practice '+k:'Forecast score'} · ${points} / ${hits.length}</strong>
- <b>${label}</b><span>${k?(gains===0?'Same score':signed(gains,0)+' point'+(Math.abs(gains)===1?'':'s'))+' vs. your original votes for these dates':'One point per correct loan forecast'}</span></div>
+ <b>${label}</b><span>${archive[k].stress?'Bank events can change the forecast outcome':k?(gains===0?'Same score':signed(gains,0)+' point'+(Math.abs(gains)===1?'':'s'))+' vs. your original votes for these dates':'One point per correct loan forecast'}</span></div>
  <div class="forecast-picks" role="group" aria-label="Review a meeting">${hits.map((ok,j)=>{
    const i=j+from
    return `<button class="${ok?'hit':'miss'}" aria-label="${dates[i]}, ${ok?'correct':'missed'}" aria-pressed="${i===focus}" onclick="selectForecast(this,${k},${i})">${ok?'✓':'×'} ${i+1}</button>`
@@ -600,7 +633,7 @@ function forecastReview(k,rows){
  </section>`
 }
 function effect(){
- const rows=run(active.votes),n=rows.length-1,r=rows[n],p=r.previous
+ const rows=attemptRows(active),n=rows.length-1,r=rows[n],p=r.previous
  const headline=['Borrowing gets cheaper.','The loan rate holds.','Borrowing gets pricier.'][r.outcome]
  const lag=(p.move||0)/2
  const noVote=p.target+r.margin
@@ -614,6 +647,7 @@ function effect(){
  <div class="bigquote">${pct(p.loan)} → ${pct(r.loan)}</div>
  ${rounds[n].liveBp?`<p>For this meeting, the bank’s change alone ${rounds[n].liveBp>0?'added':'removed'} ${cash(Math.abs(rounds[n].liveBp)*10)} in annual interest.</p>`:''}
  <p>You expected the rate to <b>${predict[r.forecast].toLowerCase()}</b>. ${quoteReason(r)}</p>
+ ${eventResult(r)}
  <p>${comparison}</p>
  ${r.purchases==null?'':`<p>${r.purchases?'Your purchases lower':'Purchases would have lowered'} annual interest by $250 in this model.</p>`}
  <p>${n===rounds.length-1?(r.affordable?'The printer orders the press.':'The printer postpones the purchase.'):(r.affordable?'The quote is within budget for now.':'The quote is above budget for now.')} The shop can spend up to $7,000 a year on interest.</p>
@@ -632,7 +666,7 @@ function finishRun(){
  archive.push(active);active=null;save();review(archive.length-1)
 }
 function ledger(){
- page('Current run',`<h2>Previous votes</h2>${forecastTrack(run(active.votes),active)}${run(active.votes).map((r,i)=>line(dates[i],rate(r.target)+' · Loan '+pct(r.loan))).join('')}<div class="actions">${primary('Back to the meeting','start()')}</div>`)
+ page('Current run',`<h2>Previous votes</h2>${forecastTrack(attemptRows(active),active)}${attemptRows(active).map((r,i)=>line(dates[i],rate(r.target)+' · Loan '+pct(r.loan))).join('')}<div class="actions">${primary('Back to the meeting','start()')}</div>`)
 }
 function graph(rows){
  const data=[opening.target,...rows.map(r=>r.target)],fed=[opening.target,...actual]
@@ -706,7 +740,7 @@ function learningPanel(k,rows){
 function answerLearning(k,i,j){
  const a=archive[k]
  if(!a||i!==(a.answers?.length??0)||!Number.isInteger(j)||j<0||j>2)return
- const rows=run(a.votes),c=learningCase(rows,a.from,a.learningSeed).cards[i]
+ const rows=attemptRows(a),c=learningCase(rows,a.from,a.learningSeed).cards[i]
  if(!c)return
  a.answers??=[]
  a.answers.push(j)
@@ -716,10 +750,11 @@ function answerLearning(k,i,j){
 }
 
 function review(k){
- const a=archive[k],{history:rows,state:last}=replay(a.votes)
+ const a=archive[k],{history:rows,state:last}=attemptModel(a).replay(a.votes)
  page(k?'Practice '+k:'Class submission',`<div class="dateline">${dates.at(-1)} · Classroom scenario</div>
  <h2 class="headline">${last.affordable?'New press gets the green light':'Printer puts expansion on hold'}</h2>
  ${forecastReview(k,rows)}
+ ${stressPanel(k,rows)}
  <section id="learning" tabindex="-1" aria-label="Practice debrief" aria-live="polite">${learningPanel(k,rows)}</section>
  ${reasonSummary(a,rows)}
  ${pulseSummary(a,rows)}
@@ -739,14 +774,14 @@ function review(k){
 }
 function branch(k,index=rounds.length>1?1:0){
  if(active||!allowed||!archive[k]||!Number.isInteger(index)||!rounds[index])return
- active={stage:'meeting',from:index,votes:economy.branch(archive[k].votes,rounds[index].id),view:index?archive[k].view:null};vote()
+ active={stage:'meeting',from:index,stress:!!archive[k].stress,votes:attemptModel(archive[k]).branch(archive[k].votes,rounds[index].id),view:index?archive[k].view:null};vote()
 }
 function journal(){
  if(!allowed)return start()
  page('Session history',`<div class="dateline">Class votes saved · Practice lasts until reload</div><h2 class="headline">My decisions</h2>
  ${archive.map((a,i)=>{
-   const rows=run(a.votes),result=forecastProgress(rows,a.from)
-   return `<button class="entry" onclick="review(${i})"><span>${i?'Practice '+i+' · '+dates[a.from]:'Class submission'}</span><span>${result.points} / ${result.hits.length} correct · Best streak ${result.best}</span>${icon('out')}</button>`
+   const rows=attemptRows(a),result=forecastProgress(rows,a.from)
+   return `<button class="entry" onclick="review(${i})"><span>${i?(a.stress?'Stress test ':'Practice ')+i+' · '+dates[a.from]:'Class submission'}</span><span>${result.points} / ${result.hits.length} correct · Best streak ${result.best}</span>${icon('out')}</button>`
  }).join('')||'<p>Complete your assigned meetings to compare your decisions with history.</p>'}
  <div class="actions">${entryAction()}</div>`)
 }
@@ -798,7 +833,7 @@ function recordPulse(n,answers){
  if(!active||active.stage!=='effect'||n!==active.votes.length-1||active.pulses?.[n])return
  if(answers!==null&&(!Array.isArray(answers)||answers.length!==3||
    ![0,1,2].every(i=>[0,1,2].includes(answers[i]))))return
- const row=run(active.votes)[n]
+ const row=attemptRows(active)[n]
  active.pulses??={}
  active.pulses[n]={answers:answers?.slice()??null}
  const panel=get('pulse')
@@ -854,7 +889,7 @@ function jumpQuarter(day){
  const date=new Date(day)
  const label=date.getUTCFullYear()+' Q'+(1+Math.floor(date.getUTCMonth()/3))
  const root=document.querySelector('.outlook')
- const points=macro.path(rounds,run(archive[+root.dataset.run].votes))
+ const points=macro.path(rounds,attemptRows(archive[+root.dataset.run]))
  root.querySelector('input').value=points.findIndex(p=>p.label===label)
  const event=rounds.find(r=>r.id===day).macroShock
  plotMetric(['demand','inflation','unemployment'].indexOf(event.kind))
@@ -905,7 +940,7 @@ function plotMetric(i){
  const root=document.querySelector('.outlook')
  const buttons=root.querySelectorAll('.metric-buttons button')
  buttons.forEach((b,n)=>b.setAttribute('aria-pressed',n===i))
- const points=macro.path(rounds,run(archive[+root.dataset.run].votes))
+ const points=macro.path(rounds,attemptRows(archive[+root.dataset.run]))
  const slider=root.querySelector("input")
  slider.setAttribute("aria-valuetext",points[+slider.value].label)
  const compare=root.querySelector('.practice-against button')?.getAttribute('aria-pressed')==='true'

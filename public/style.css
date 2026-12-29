@@ -177,3 +177,12 @@ summary{cursor:pointer;font-weight:700;padding:12px 0}.print details{border-top:
 .reason-log{margin:18px 0;padding:16px 0;border-bottom:3px double #44362b}
 .reason-log .ledger{flex-wrap:wrap;gap:8px}
 .reason-log p{font:15px/1.5 Inter}
+
+.stress-panel{padding:clamp(16px,3vw,28px);background:#112b32;color:#fff8e8;margin:20px 0;--ink:#fff8e8}
+.stress-panel:has(button){display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.print .stress-panel small,.bank-news small{color:#ffcf73}
+.stress-panel h3{font:36px/1 Head;margin:10px 0}
+.print .stress-panel p{font:16px/1.5 Inter;max-width:60ch;margin:8px 0}
+.print .stress-panel .primary{background:#ffcf73;color:#151410}
+.print .stress-panel details{border-color:#fff5;color:inherit}
+.bank-result{border-left:3px solid #eda543;padding-left:14px}

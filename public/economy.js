@@ -21,6 +21,25 @@ const calendar=[
  source:id.replaceAll('-','')+(['2008-01-22','2008-12-16'].includes(id)?'b':'a')
 }))
 
+// Fictional, deterministic bank responses for a separate practice replay.
+// No future votes, historical outcomes or random draws enter the trigger.
+function bankEvent(previous,round,index){
+ if(round.shock||round.macroShock||previous.event)return null
+ if(index===0)return {title:'Funding freeze',bp:50,story:'The bank loses a short-term funding source and passes the extra cost on to borrowers.'}
+ if(previous.purchases&&!previous.previous.purchases)
+   return {title:'Investors return',bp:-25,story:'After your purchases, investors bid for bank debt. Cheaper funding reaches the shop.'}
+ if(previous.move<=-50)
+   return {title:'Refinancing rush',bp:50,story:'Your large cut brings a wave of applications. The bank raises its margin to ration credit.'}
+ if(previous.move>0)
+   return {title:'Repayment worries',bp:25,story:'After your rate increase, the bank expects more late payments and charges a larger risk premium.'}
+ if(!previous.affordable)
+   return {title:'A rival steps in',bp:-50,story:'The last quote exceeded the shop’s budget. A rival offers financing and the bank cuts its margin to keep the account.'}
+ return {title:'A stronger application',bp:-25,story:'The last quote fit the shop’s budget. The bank accepts the press as collateral and trims its margin.'}
+}
+function canStress(rounds){
+ return rounds.some((round,i)=>(i>0||rounds.length===1)&&!round.shock&&!round.macroShock)
+}
+
 function creditModel({first=1,last=3,policy=15,shockMeeting=0,shockBp=0}={},live={},macroShocks={}){
  if(!Number.isInteger(first)||!Number.isInteger(last)||first<1||last>calendar.length||last<first||
     ![31,15,14,7,6,12].includes(policy)||![-50,-25,0,25,50].includes(shockBp)||
@@ -42,7 +61,7 @@ function creditModel({first=1,last=3,policy=15,shockMeeting=0,shockBp=0}={},live
       ![-50,-25,25,50].includes(macroShock.bp)))throw Error('Invalid economic shock')
    return {...r,shock,liveBp,macroShock,margin:r.margin+shock,after:first+i===1 && last>1?'news':'effect'}
  })
- function advance(previous,round,decision,index){
+ function advance(previous,round,decision,index,event=null){
    const {move,forecast,meeting,concern,purchases}=decision
    const target=previous.target+move
    if(!moves.includes(move)||target<25||![0,1,2].includes(forecast)||
@@ -50,16 +69,23 @@ function creditModel({first=1,last=3,policy=15,shockMeeting=0,shockBp=0}={},live
    if(meeting!==undefined && (meeting!==index+1 ||
       (first!==1||index===0 ? concern!=null : ![0,1,2].includes(concern)) ||
       (index>1 && previous.concern!==concern)))throw Error('Invalid ballot')
-   const margin=round.margin-(purchases?25:0)
+   const margin=round.margin+(event?.bp??0)-(purchases?25:0)
    const loan=(target+previous.target)/2+margin
    const deposit=Math.max(0,target-100)
    const annualLoan=loan*10,annualSaving=deposit*5
    const outcome=Math.sign(loan-previous.loan)+1
    return {state:{target,margin,loan,deposit,annualLoan,annualSaving,outcome,forecast,move,concern,purchases,
-     previous,affordable:annualLoan<=7000},points:Number(outcome===forecast)}
+     previous,...(event?{event}:{}),affordable:annualLoan<=7000},points:Number(outcome===forecast)}
  }
  const engine=createSimulation({id:'2007',version:last>3||policy===31?2:1,opening,rounds,advance})
- return Object.freeze({...engine,moves,dates:rounds.map(r=>r.date),actual:rounds.map(r=>r.actual),
+ function eventAt(previous,index){
+   if(!rounds[index]||(!index&&rounds.length>1))return null
+   return bankEvent(previous,rounds[index],index)
+ }
+ const practice=createSimulation({id:'bank-stress',version:1,opening,rounds,
+   advance:(previous,round,decision,index)=>advance(previous,round,decision,index,eventAt(previous,index))})
+ const stress=Object.freeze({...practice,moves,eventAt,run:decisions=>practice.replay(decisions).history})
+ return Object.freeze({...engine,stress,moves,dates:rounds.map(r=>r.date),actual:rounds.map(r=>r.actual),
    run:decisions=>engine.replay(decisions).history})
 }
 const assignmentRules=typeof location==='undefined'||!location.search?{}:
