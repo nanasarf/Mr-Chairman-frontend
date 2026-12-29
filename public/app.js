@@ -17,10 +17,10 @@ function captions(){
 }
 function mountEpisode(){
  get('home').innerHTML=`
-<section class="episode-film" aria-label="Before the Vote">
+<section class="episode-film" aria-label="The Financial Crisis">
  <div class="film-frame"><video id="ambient" muted loop playsinline preload="metadata" poster="0.webp" src="brief.mp4?v=2" aria-label="September 2007 briefing, muted"></video><div class="subtitles"><span id="caption"></span></div></div>
  <div class="film-bar">
-  <h1>Before the Vote</h1>
+  <div><h1>The Financial Crisis · 2007–2009</h1><span>Sep–Dec 2007 · 3 meetings</span></div>
   <div class="film-buttons">
    <button id="auto" class="ghost" onclick="toggle()" aria-label="Play briefing"></button>
    <button class="ghost" onclick="trailer()">Watch briefing · 1:04</button>
@@ -99,7 +99,7 @@ async function watch(enterMeeting){
 
 const sep='September 18, 2007', bls='https://www.bls.gov/news.release/archives/empsit_10052007.pdf'
 function page(k,content,kind='print'){
- panel(`<div class="page"><div class="mast"><span>Before the Vote</span><span>${k}</span></div>${content}</div>`,kind)
+ panel(`<div class="page"><div class="mast"><span>The Financial Crisis</span><span>${k}</span></div>${content}</div>`,kind)
 }
 function report(i){
  const [img,k,title,v,t,src,url]=reports[i]
@@ -132,7 +132,7 @@ const views=['Less concerned','Just as concerned','More concerned']
 let archive=[],active=null,revision=null,allowed=false,pending=null
 let teaching=false,assigned=false,finished=false
 function actionLabel(){
- if(teaching)return assigned?(finished?'View results':'Manage assignment'):'Assign episode'
+ if(teaching)return assigned?(finished?'View results':'Manage assignment'):'Assign simulation'
  if(archive.length && active)return 'Continue practice'
  if(archive.length||active?.votes.length===3)return 'Preview decisions'
  if(!allowed)return active?.votes.length?'Preview decisions':finished?'Finished':assigned?'Paused':'Preview only'
@@ -150,6 +150,7 @@ save()
 window.addEventListener('message', event=>{
  if(window.parent===window || event.origin!==location.origin || event.source!==window.parent)return
  const msg=event.data
+ if(msg?.type==='chairman:pause-preview'){stopVideo();return}
  if(msg?.type==='chairman:init'){
    teaching=!!msg.teaching
    assigned=!!msg.assigned
