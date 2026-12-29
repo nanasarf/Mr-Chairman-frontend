@@ -107,3 +107,22 @@ assert.throws(()=>simulation.replay([second]))
 assert.throws(()=>simulation.replay([first,second,{...second,meeting:3,concern:2}]))
 assert.equal(simulation.replay([first,second]).score,null)
 console.log(paths,'ballot paths and eight-round inventory replay passed')
+
+const configure=evaluate('creditModel')
+let configurations=0
+for(let first=1;first<=3;first++)for(let last=first;last<=3;last++)
+for(const policy of [6,7,12,14,15])for(let n=first;n<=last;n++)
+for(const shockBp of [-50,-25,0,25,50]){
+ const model=configure({first,last,policy,shockMeeting:shockBp?n:0,shockBp})
+ const votes=model.rounds.map((r,i)=>({meeting:i+1,move:0,forecast:1,concern:first===1&&i?2:null}))
+ const result=model.replay(votes)
+ assert.equal(result.complete,true)
+ assert.equal(result.state.target,[525,475,450][first-1])
+ assert.equal(result.history.length,last-first+1)
+ result.history.forEach((r,i)=>assert.equal(r.margin,(first+i===3?250:225)+(first+i===n?shockBp:0)))
+ if(policy===6)assert.throws(()=>model.run([{move:25,forecast:0}]))
+ configurations++
+}
+assert.throws(()=>configure({first:3,last:1}))
+assert.throws(()=>configure({first:2,shockMeeting:1,shockBp:25}))
+console.log(configurations,'configuration checks passed')
