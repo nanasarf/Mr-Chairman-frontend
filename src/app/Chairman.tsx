@@ -11,7 +11,7 @@ import {playable} from './scenarios';
 type Scenario=typeof playable[number];
 type Room={id:string;name:string};
 type Vote={purchases?:boolean|null;student:string;meeting:number;move:number;forecast:number;concern:number|null};
-type Progress={rules?:Rules;assigned:boolean;enabled:boolean;finished:boolean;instructions:string;votes:Vote[];scores?:Record<string,number>};
+type Progress={live?:Record<number,number>;rules?:Rules;assigned:boolean;enabled:boolean;finished:boolean;instructions:string;votes:Vote[];scores?:Record<string,number>};
 type Member={participantUserId:string;displayName?:string|null;userName:string|null};
 export function studentName(m:Member){
   const name=m.displayName?.trim()||m.userName?.trim();
@@ -79,12 +79,12 @@ function Entry({scenario,room,teaching,results}:{scenario:Scenario;room?:Room;te
   const navigate=useNavigate();
   const url='/api/v1/chairman/'+scenario.id+'/'+room?.id;
   const query=useQuery({queryKey:['user',user!.id,url,teaching],enabled:!!room,
-    queryFn:({signal})=>api.json<Progress>(url+(teaching?'/results':'/mine'),{signal}),refetchInterval:15000});
+    queryFn:({signal})=>api.json<Progress>(url+(teaching?'/results':'/mine'),{signal}),refetchInterval:q=>q.state.data?.enabled?5000:15000});
   const data=query.isSuccess?query.data:undefined;
   const [action,setAction]=useState<Action>('assign');
   const rules=data?.rules??defaults;
   const [draft,setDraft]=useState(defaults);
-  const locked=!!data?.votes.length;
+  const locked=!!data?.votes.length||Object.keys(data?.live??{}).length>0;
   const dates=scenario.meetings.slice(rules.first-1,rules.last);
   const modal=useRef<HTMLDialogElement>(null);
   const update=useMutation({
@@ -100,7 +100,7 @@ function Entry({scenario,room,teaching,results}:{scenario:Scenario;room?:Room;te
   return <article className="mc-entry">
     {query.isError&&<button onClick={()=>void query.refetch()}>Retry assignment</button>}
     {results?data&&room&&(data.assigned?
-      <Results scenario={scenario} room={room} data={data} status={status} open={open}/>:
+      <Results scenario={scenario} room={room} data={data} refresh={()=>query.refetch()} status={status} open={open}/>:
       <p className="empty-book">No assignment for {scenario.title} in {room.name}. <Link to={'/instructor?view=library&room='+room.id}>Choose a scenario</Link></p>):
       <>
         {!teaching&&data&&<div className="mc-status">
@@ -127,7 +127,7 @@ function Entry({scenario,room,teaching,results}:{scenario:Scenario;room?:Room;te
   </article>;
 }
 
-function Results({room,scenario,data,status,open}:{room:Room;scenario:Scenario;data:Progress;status:string;open:(a:Action)=>void}){
+function Results({room,scenario,data,status,open,refresh}:{refresh:()=>Promise<unknown>;room:Room;scenario:Scenario;data:Progress;status:string;open:(a:Action)=>void}){
   const {api}=useRuntime();
   const {user}=useAuth();
   const rules=data.rules??defaults;
@@ -149,6 +149,7 @@ function Results({room,scenario,data,status,open}:{room:Room;scenario:Scenario;d
         <button className="quiet" onClick={()=>open('finish')}>Mark as finished</button>
       </div>}
     </header>
+    {data.live&&<LiveDesk room={room} scenario={scenario} data={data} refresh={refresh}/>}
     <h3>{data.finished?'Final rankings':'Class progress'}</h3>
     <p>One point per correct loan forecast. Equal scores share a rank. Only completed submissions count.</p>
     {roster.isError&&<button onClick={()=>void roster.refetch()}>Retry roster</button>}
@@ -159,7 +160,7 @@ function Results({room,scenario,data,status,open}:{room:Room;scenario:Scenario;d
         <strong>{r.score==null?'—':r.score+' / '+dates.length}</strong></summary>
       {r.votes.length===0&&<p>No recorded decisions.</p>}
       {r.votes.map(v=><div className="mc-ballot" key={v.meeting}>
-        <b>{dates[v.meeting-1]}</b>
+        <b>{dates[v.meeting-1]}{data.live?.[v.meeting] && <small> · {marginLabel(data.live[v.meeting])}</small>}</b>
         <span>{v.move===0?'Hold':(v.move>0?'Raise ':'Cut ')+Math.abs(v.move)+' bp'}</span>
         <span>Loan forecast · {['Fall','Flat','Rise'][v.forecast]}</span>
         {v.purchases!=null&&<span>Purchases · {v.purchases?'Active':'Off'}</span>}
@@ -204,9 +205,49 @@ function Episode({url,scenario,teaching,progress,manage,refresh}:{url:string;sce
   },[api,url,teaching,enabled,rules]);
   function sync(){
     frame.current?.contentWindow?.postMessage({type:'chairman:init',teaching,enabled,
-      assigned:!!progress?.assigned,finished:!!progress?.finished,
+      live:progress?.live,assigned:!!progress?.assigned,finished:!!progress?.finished,
       votes:teaching?[]:progress?.votes??[]},location.origin);
   }
   useEffect(sync,[progress,enabled,teaching]);
   return <iframe title={scenario.title} ref={frame} src={src} onLoad={sync}/>;
+}
+
+function marginLabel(bp:number){return (bp>0?'+':'')+bp+' bp'}
+
+function LiveDesk({room,scenario,data,refresh}:{room:Room;scenario:Scenario;data:Progress;refresh:()=>Promise<unknown>}){
+  const {api}=useRuntime();
+  const rules=data.rules??defaults;
+  const dates=scenario.meetings.slice(rules.first-1,rules.last);
+  const latest=data.votes.reduce((n,v)=>Math.max(n,v.meeting),0);
+  const live=data.live??{};
+  const choices=dates.map((_,i)=>i+1).filter(n=>n>latest&&!live[n]&&rules.first+n-1!==rules.shockMeeting);
+  const [meeting,select]=useState(0);
+  const [bp,adjust]=useState(25);
+  const send=useMutation({
+    mutationFn:()=>api.json('/api/v1/chairman/'+scenario.id+'/'+room.id+'/shocks',{
+      method:'POST',body:{meeting,bp,rules}}),
+    onSuccess:()=>select(0),
+    onSettled:async()=>{await refresh()}
+  });
+  return <section className="live-desk" aria-label="Live credit shocks">
+    <h3>Live credit shocks</h3>
+    {Object.entries(live).map(([key,value])=><p key={key}><strong>{dates[+key-1]}</strong> · Bank margin {marginLabel(value)}</p>)}
+    {data.enabled&&!data.finished?choices.length?<form onSubmit={event=>{
+      event.preventDefault();
+      if(choices.includes(meeting)&&!send.isPending)send.mutate();
+    }}>
+      <p>One meeting, same terms for everyone. The first vote locks that meeting.</p>
+      <label>Meeting<select value={choices.includes(meeting)?meeting:0} disabled={send.isPending} onChange={e=>{send.reset();select(+e.target.value)}}>
+        <option value={0} disabled>Choose date</option>
+        {choices.map(n=><option key={n} value={n}>{dates[n-1]}</option>)}
+      </select></label>
+      <label>Bank margin<select value={bp} disabled={send.isPending} onChange={e=>adjust(+e.target.value)}>
+        {[-50,-25,25,50].map(n=><option value={n} key={n}>{marginLabel(n)}</option>)}
+      </select></label>
+      <button disabled={!choices.includes(meeting)||send.isPending}>{send.isPending?'Sending…':'Send shock'}</button>
+      <p>The printer pays ${Math.abs(bp)*10} {bp>0?'more':'less'} per year at the same policy rate. Sent shocks are permanent.</p>
+    </form>:<p>All meetings have a vote or a shock.</p>:!data.finished?<p>Resume voting to send a shock.</p>:!Object.keys(live).length?<p>No live shocks sent.</p>:null}
+    {send.isError&&<p role="alert">Shock unconfirmed. Check the meeting list before retrying.</p>}
+    {send.isSuccess&&<p role="status">Shock sent.</p>}
+  </section>;
 }

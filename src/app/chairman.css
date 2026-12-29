@@ -126,3 +126,14 @@ body .login-form a{color:#ffc496;text-decoration:underline}
 #main .rule-editor select{width:100%;min-width:0;margin:0;padding:10px 6px;font-size:14px}
 #main .rule-editor select:disabled{opacity:.8}
 #main .rule-hint{font-size:14px;line-height:1.45;color:#d0d4df;margin:12px 0 18px}
+
+#main .live-desk{margin-top:20px;padding:clamp(16px,3vw,28px);background:#121620;border-left:3px solid #ffbd70}
+#main .live-desk h3{margin:0 0 10px;font-size:1.25rem}
+.live-desk form{display:flex;align-items:end;gap:14px;flex-wrap:wrap}
+.live-desk p{flex-basis:100%;margin:4px 0;font-size:.92rem}
+.live-desk label{display:grid;gap:6px;font-size:.88rem}
+.live-desk select,.live-desk button{min-height:44px;padding:10px 16px}
+.live-desk button{color:#18130c;background:#ffbd70;font-weight:700}
+.live-desk button:disabled{opacity:.55;cursor:default}
+#main .live-desk [role=status]{color:#8ee0b7}
+#main .live-desk [role=alert]{color:#ffae98}
