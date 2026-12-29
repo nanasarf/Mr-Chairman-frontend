@@ -363,3 +363,32 @@ for(let first=1;first<=14;first++)for(let last=first;last<=14;last++){
  assert.deepEqual(makeBrief(revised),brief)
 }
 console.log(windowsChecked,'briefing windows passed')
+
+const compareMeeting=evaluate('meetingComparison')
+const holdQuote=full.run([{move:0,forecast:2}])[0]
+const cutQuote=full.run([{move:-50,forecast:2}])[0]
+const costs=compareMeeting(holdQuote,cutQuote)
+assert.equal(costs.split('−$250').length-1,2)
+assert.match(compareMeeting(cutQuote,holdQuote),/\+\$250/)
+assert.match(compareMeeting(holdQuote,holdQuote),/No change/)
+assert.match(evaluate('forecastReview(1,run(archive[1].votes))'),/How this meeting changed/)
+assert.doesNotMatch(evaluate('forecastReview(0,run(archive[0].votes))'),/How this meeting changed/)
+const practicePath=indicators.path(full.rounds,full.run(historic.map(v=>({...v,move:0}))))
+const chart=evaluate('chartMarkup')
+const originalSnapshot=JSON.stringify(benchmark)
+for(let i=0;i<3;i++){
+ for(let q=0;q<benchmark.length;q++){
+  const html=chart(practicePath,i,q,benchmark)
+  assert.match(html,/Practice minus your original submission/)
+  assert.ok(html.includes(evaluate('measure')(benchmark[q].model[i],i)))
+  assert.doesNotMatch(html,/NaN|undefined|Historical/)
+  assert.match(chart(practicePath,i,q),/Historical/)
+ }
+}
+assert.equal(JSON.stringify(benchmark),originalSnapshot)
+console.log('Original submission, practice and history comparisons passed')
+const samePractice=chart(practicePath,0,practicePath.length-1,practicePath)
+assert.match(samePractice,/Difference<b>0\.0B/)
+assert.equal([...samePractice.matchAll(/polyline points="([^"]+)"/g)][0][1],
+  [...samePractice.matchAll(/polyline points="([^"]+)"/g)][1][1])
+assert.notEqual(practicePath.at(-1).model[0],practicePath.at(-1).actual[0])
