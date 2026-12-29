@@ -135,3 +135,39 @@ it('keeps the student progress page out of the professor workspace',async()=>{
   await screen.findByText('This workspace is unavailable to your account');
   expect(calls).not.toContain('/api/v1/chairman/progress');
 });
+
+it('finds a short 2009 lesson, prefills it and waits for professor confirmation',async()=>{
+  dialogSupport();
+  const calls=mount('/instructor?view=library','Instructor');
+  await screen.findByText('Economics');
+  fireEvent.change(screen.getByLabelText('Estimated time'),{target:{value:'10'}});
+  fireEvent.change(screen.getByRole('searchbox'),{target:{value:'2009 easing'}});
+  expect(screen.queryByText('First warnings')).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:/Asset purchases/}));
+  await screen.findByRole('dialog');
+  expect(screen.getByLabelText('Start')).toHaveValue('12');
+  expect(screen.getByLabelText('End')).toHaveValue('14');
+  expect(calls.some(p=>p.endsWith('/assignment'))).toBe(false);
+  fireEvent.change(screen.getByLabelText('Meeting preset'),{target:{value:'emergency'}});
+  expect(screen.getByLabelText('Start')).toHaveValue('4');
+  expect(screen.getByLabelText('End')).toHaveValue('7');
+  fireEvent.click(screen.getByText('Cancel'));
+  expect(calls.some(p=>p.endsWith('/assignment'))).toBe(false);
+});
+it('keeps existing assignments intact when a professor picks another period',async()=>{
+  const calls=mount('/instructor?view=library','Instructor',true);
+  fireEvent.click(await screen.findByRole('link',{name:/Manage assignment/}));
+  await screen.findByText('Class progress');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(calls.some(p=>p.endsWith('/assignment'))).toBe(false);
+});
+it('shows lesson duration matches without offering student setup',async()=>{
+  mount('/student?view=library');
+  await screen.findByText('Unassigned');
+  fireEvent.change(screen.getByLabelText('Estimated time'),{target:{value:'10'}});
+  fireEvent.change(screen.getByRole('searchbox'),{target:{value:'2008'}});
+  expect(screen.getByText('No matches')).toBeVisible();
+  fireEvent.change(screen.getByLabelText('Estimated time'),{target:{value:'20'}});
+  expect(screen.getByText(/Emergency cuts/)).toBeVisible();
+  expect(screen.queryByRole('button',{name:/Set up/})).toBeNull();
+});
