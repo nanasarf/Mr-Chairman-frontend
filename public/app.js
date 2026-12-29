@@ -7,12 +7,20 @@ const reports=[
 [0,'Monetary policy','The rate decision','5.25% target','The federal funds target influences overnight borrowing between banks. A business loan can still be expensive when lenders worry about repayment.','Policy brief · September 18'],
 [1,'Federal Reserve','Inside the meeting','Two views, one vote','An adviser wants to ease now, before tighter credit slows hiring. Another wants to wait because inflation risks remain. Which risk matters more today?','Dramatized perspectives']]
 const predict=['Fall','Stay flat','Rise'];
+const cueSeconds=4
+let pendingCaptions
+function captions(){
+ return pendingCaptions ??= fetch('brief.json?v=2').then(r=>r.json()).catch(error=>{
+   pendingCaptions=null
+   throw error
+ })
+}
 function mountEpisode(){
  get('home').innerHTML=`
 <section class="episode-film" aria-label="Before the Vote">
- <video id="ambient" muted loop playsinline preload="metadata" poster="0.webp" src="brief.mp4" aria-label="September 2007 briefing, muted"></video>
+ <div class="film-frame"><video id="ambient" muted loop playsinline preload="metadata" poster="0.webp" src="brief.mp4?v=2" aria-label="September 2007 briefing, muted"></video><div class="subtitles"><span id="caption"></span></div></div>
  <div class="film-bar">
-  <div><small>Monetary policy &nbsp; / &nbsp; September 2007</small><h1>Before the Vote</h1></div>
+  <h1>Before the Vote</h1>
   <div class="film-buttons">
    <button id="auto" class="ghost" onclick="toggle()" aria-label="Play briefing"></button>
    <button class="ghost" onclick="trailer()">Watch briefing · 1:04</button>
@@ -22,6 +30,16 @@ function mountEpisode(){
 </section>
 <section id="files" class="brief"><div class="row"><h2>Your briefing</h2><small>03 files &nbsp; / &nbsp; Pre-vote</small></div><div class="cards">${reports.map(([img,k,title],i)=>`<button class="card" onclick="report(${i})"><img class="photo" src="${img}.webp" alt=""><span class="circle">${icon('out')}</span><small>${k}</small><strong>${title}</strong></button>`).join('')}</div></section>
 <footer class="row">Principia College · Economics <span>Monetary policy</span></footer>`
+ const film=get('ambient'),caption=get('caption')
+ if(film?.addEventListener) captions().then(lines=>{
+   function update(){
+     const line=lines[Math.floor(film.currentTime/cueSeconds)] || ''
+     if(caption.textContent!==line)caption.textContent=line
+   }
+   film.addEventListener('timeupdate',update)
+   film.addEventListener('seeked',update)
+   update()
+ }).catch(()=>{caption.textContent='Captions unavailable'})
 }
 let wantsPlayback=!matchMedia('(prefers-reduced-motion:reduce)').matches
 let onScreen=typeof IntersectionObserver==='undefined'
@@ -51,8 +69,8 @@ function stopVideo(){get('cinema')?.pause()}
 function trailer(){watch(false)}
 async function watch(enterMeeting){
  const label='Chair’s briefing'
- panel(`<div class="screen"><div class="slate"><b>Mr. Chairman</b><span>${label} &nbsp; / &nbsp; 01:04</span></div>
- <video id="cinema" playsinline controls aria-label="${label}, on-screen text with instrumental music" src="brief.mp4" poster="0.webp">Use the text version below.</video>
+ panel(`<div class="screen">
+ <video id="cinema" playsinline controls aria-label="${label}, on-screen text with instrumental music" src="brief.mp4?v=2" poster="0.webp">Use the text version below.</video>
  <div class="transport"><button id="reader" aria-expanded="false" aria-controls="copy">Read text</button>
  ${enterMeeting?primary('Enter the meeting','vote()'):entryAction()}</div>
  <div id="copy" hidden></div></div>`)
@@ -62,12 +80,17 @@ async function watch(enterMeeting){
  reader.onclick=()=>{copy.hidden=!copy.hidden;reader.textContent=copy.hidden?'Read text':'Hide text';reader.setAttribute('aria-expanded',!copy.hidden);if(!copy.hidden){player.pause();copy.scrollIntoView({block:'start'})}else player.scrollIntoView({block:'center'})}
  player.onended=()=>{if(box.open&&player.isConnected){if(enterMeeting&&allowed)vote()}}
  try {
- const scenes=await (await fetch('brief.json')).json()
- scenes.forEach((s,i)=>{
- const p=document.createElement('p')
- p.textContent=s+(i===4?' July payrolls rose by 68,000. The first August estimate was a decline of 4,000.':'')
- copy.append(p)
- })
+ const scenes=await captions()
+ const track=player.addTextTrack?.('captions','English','en')
+ if(track && typeof VTTCue!=='undefined'){
+   scenes.forEach((line,i)=>track.addCue(new VTTCue(i*cueSeconds,(i+1)*cueSeconds,line)))
+   track.mode='showing'
+ }
+ for(let i=0;i<scenes.length;i+=2){
+   const p=document.createElement('p')
+   p.textContent=scenes.slice(i,i+2).join(' ')
+   copy.append(p)
+ }
  {let refs=document.createElement('p')
  refs.innerHTML='<a target="_blank" rel="noopener" href="https://www.federalreserve.gov/newsevents/pressreleases/monetary20070807a.htm">Aug 7 · Fed ↗</a> &nbsp; <a target="_blank" rel="noopener" href="https://www.federalreserve.gov/newsevents/pressreleases/monetary20070817b.htm">Aug 17 · Fed ↗</a> &nbsp; <a target="_blank" rel="noopener" href="https://www.bls.gov/news.release/archives/empsit_09072007.pdf">Sep 7 · BLS ↗</a>'
  copy.append(refs)}
