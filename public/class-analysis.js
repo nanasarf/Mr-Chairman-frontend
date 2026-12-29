@@ -6,6 +6,7 @@ function analyzeClass({rules,live,macroShocks,votes,scores={}}){
   const meetings=scenario.rounds.map(r=>({
     date:r.date,fed:r.actual,count:0,cut:0,hold:0,raise:0,buys:r.qe?0:null,hits:0,target:0
   }))
+  const groups=meetings.map(()=>new Map())
   const ballots=new Map()
   for(const vote of votes){
     if(!ballots.has(vote.student))ballots.set(vote.student,[])
@@ -22,6 +23,7 @@ function analyzeClass({rules,live,macroShocks,votes,scores={}}){
       skipped++
       continue
     }
+    if(replay.complete&&scores[id]!==replay.score){skipped++;continue}
     replay.history.forEach((state,i)=>{
       const m=meetings[i]
       m.count++
@@ -29,13 +31,28 @@ function analyzeClass({rules,live,macroShocks,votes,scores={}}){
       if(state.purchases)m.buys++
       m.hits+=Number(state.forecast===state.outcome)
       m.target+=state.target
+      // Group by the actual transmission path. Equal votes can have different outcomes.
+      const margin=state.margin-state.previous.margin
+      const policy=state.loan-state.previous.loan-margin
+      const key=[state.move,policy,margin].join('/')
+      const cases=groups[i]
+      if(!cases.has(key))cases.set(key,{move:state.move,policy,margin,outcome:state.outcome,
+        forecasts:[0,0,0],misses:0,count:0})
+      const sample=cases.get(key)
+      sample.forecasts[state.forecast]++
+      sample.count++
+      if(state.forecast!==state.outcome)sample.misses++
     })
     if(!replay.complete)continue
     // The gradebook remains authoritative. Don't mix mismatched replays into the comparison.
-    if(scores[id]!==replay.score){skipped++;continue}
+
     runs.push({id,score:scores[id],path:macro.path(scenario.rounds,replay.history)})
   }
-  for(const m of meetings)if(m.count)m.target/=m.count
+  meetings.forEach((m,i)=>{
+    if(m.count)m.target/=m.count
+    m.cases=Array.from(groups[i].values()).sort((a,b)=>
+      b.misses-a.misses||b.count-a.count||a.move-b.move||a.policy-b.policy||a.margin-b.margin)
+  })
   const average=values=>values.reduce((a,b)=>a+b,0)/values.length
   const quarters=runs.length?runs[0].path.map((point,q)=>({
     label:point.label,actual:point.actual,imposed:point.imposed,
