@@ -137,3 +137,53 @@ body .login-form a{color:#ffc496;text-decoration:underline}
 .live-desk button:disabled{opacity:.55;cursor:default}
 #main .live-desk [role=status]{color:#8ee0b7}
 #main .live-desk [role=alert]{color:#ffae98}
+
+#main .analysis{margin-top:22px;border:1px solid #353b49;background:#10141c;padding:clamp(15px,2.5vw,30px);border-radius:12px;font-variant-numeric:tabular-nums;container-type:inline-size}
+#main .analysis h3,.analysis h4{margin:0;font-size:1.35rem;letter-spacing:-.025em}
+.analysis-title,.analysis-meeting,.analysis-key,.vote-key,.metric-tabs{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.analysis-title{justify-content:space-between}
+.analysis-title>span,.analysis-key{font-size:.9rem;color:#c3cad6}
+.analysis-title b{color:#ffca78}
+#main .analysis p{font-size:.88rem;margin:7px 0 0;line-height:1.55;color:#c6cdd8}
+#main .analysis label{display:grid;gap:6px;margin:0;max-width:100%;font-size:.85rem;color:#dae1ea}
+#main .analysis select{margin:0;width:100%;max-width:min(280px,100cqw);padding:9px 12px;min-height:44px;font-size:.92rem}
+.analysis-meeting{margin-top:20px;border-top:1px solid #343948;padding:20px 0 0;gap:clamp(15px,3vw,38px)}
+.analysis-meeting>div{flex:1 1 320px;min-width:0}
+.vote-split{display:flex;border-radius:4px;overflow:hidden;height:8px}
+.vote-split span:first-child{background:#72dacf}
+.vote-split span:nth-child(2){background:#bfb4ff}
+.vote-split span:last-child{background:#ffad74}
+.vote-key{margin-top:10px;font-size:.9rem;gap:8px 18px}
+.vote-key b:first-child{color:#72dacf}
+.vote-key b:nth-child(2){color:#bfb4ff}
+.vote-key b:nth-child(3){color:#ffad74}
+.analysis-chart{margin-top:20px;padding-top:20px;border-top:1px solid #343948}
+.metric-tabs{gap:6px;margin-top:15px}
+#main .metric-tabs button{background:transparent;color:#dae1ea;border:1px solid #414859;font-size:.88rem;padding:11px 14px;border-radius:6px}
+#main .metric-tabs button[aria-pressed=true]{background:#ffc36c;color:#181513;border-color:transparent}
+.analysis-key{margin:22px 0 12px;justify-content:space-between;align-items:end}
+.analysis-key span{overflow-wrap:anywhere;min-width:0}
+.analysis-key b{display:block;margin-top:4px;font-size:clamp(1rem,2.5cqw,1.35rem)}
+.analysis-key span:first-child{color:#ffc366}
+.analysis-key span:nth-child(2){color:#72dacf}
+.analysis-key .student-line{color:#c1abff}
+.analysis-key .range-line b{font-size:1rem}
+.analysis-chart svg{display:block;width:100%;fill:#bcc4d1;font:16px system-ui}
+.analysis-chart polyline{fill:none;stroke-linejoin:round}
+#main .analysis .analysis-slider{grid-template-columns:auto 1fr;align-items:center;gap:16px;font-weight:bold;margin-top:6px}
+#main .analysis-slider input{margin:0;padding:0;min-width:0;width:100%;height:32px;accent-color:#ffc366}
+@container(max-width:580px){
+ .analysis-key{display:grid;grid-template-columns:1fr 1fr}
+ .analysis-key .range-line{grid-column:1/-1}
+ .analysis-chart svg{font-size:23px}
+ #main .metric-tabs button{font-size:.82rem;padding:10px}
+ .analysis-title label,.analysis-meeting label{width:100%}
+}
+.analysis select,.analysis button,.analysis input{scroll-margin-top:150px}
+.analysis-chart svg text{font-variant-numeric:tabular-nums}
+@container(max-width:580px){
+ .analysis-chart svg{height:145px}
+ .analysis-chart svg text{font-size:22px}
+ #main .metric-tabs{display:grid;grid-template-columns:repeat(3,1fr)}
+ #main .metric-tabs button{font-size:clamp(11px,3.4cqw,13px);padding:9px 3px;min-height:44px}
+}

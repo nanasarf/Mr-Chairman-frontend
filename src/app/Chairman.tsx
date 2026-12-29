@@ -1,3 +1,4 @@
+import {ClassAnalysis} from './ClassAnalysis';
 import {useRef,useEffect,useState} from 'react';
 import {Link,useNavigate,useSearchParams} from 'react-router-dom';
 import {useQuery,useMutation} from '@tanstack/react-query';
@@ -14,7 +15,7 @@ type Vote={purchases?:boolean|null;student:string;meeting:number;move:number;for
 const shockLabels={credit:'Bank margin',inflation:'CPI inflation',unemployment:'Unemployment',demand:'Demand'};
 type ShockKind=keyof typeof shockLabels;
 type MacroShock={kind:Exclude<ShockKind,'credit'>;bp:number};
-type Progress={macroShocks?:Record<number,MacroShock>;live?:Record<number,number>;rules?:Rules;assigned:boolean;enabled:boolean;finished:boolean;instructions:string;votes:Vote[];scores?:Record<string,number>};
+export type Progress={macroShocks?:Record<number,MacroShock>;live?:Record<number,number>;rules?:Rules;assigned:boolean;enabled:boolean;finished:boolean;instructions:string;votes:Vote[];scores?:Record<string,number>};
 type Member={participantUserId:string;displayName?:string|null;userName:string|null};
 export function studentName(m:Member){
   const name=m.displayName?.trim()||m.userName?.trim();
@@ -153,6 +154,7 @@ function Results({room,scenario,data,status,open,refresh}:{refresh:()=>Promise<u
       </div>}
     </header>
     {data.live&&<LiveDesk room={room} scenario={scenario} data={data} refresh={refresh}/>}
+    {scenario.id==="2007"&&<ClassAnalysis data={data} names={new Map(rows.map(r=>[r.id,r.name]))}/>}
     <h3>{data.finished?'Final rankings':'Class progress'}</h3>
     <p>One point per correct loan forecast. Equal scores share a rank. Only completed submissions count.</p>
     {roster.isError&&<button onClick={()=>void roster.refetch()}>Retry roster</button>}
