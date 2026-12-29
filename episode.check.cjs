@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict')
 const fs=require('node:fs'),vm=require('node:vm')
-const source=['simulation','economy'].map(name=>fs.readFileSync('./public/'+name+'.js','utf8')).join('\n')
+const source=['simulation','economy','macro'].map(name=>fs.readFileSync('./public/'+name+'.js','utf8')).join('\n')
 const {run,moves,opening,actual}=vm.runInThisContext(source+';economy')
 let cases=0,wins=0
 for(let a of moves)for(let b of moves)for(let c of moves){
@@ -143,3 +143,29 @@ for(let i=0;i<14;i++){
  for(const key of ['target','loan','deposit','margin'])assert.equal(start[key],prior[key])
 }
 console.log('All historical starts, floor, purchase choices and full replay passed')
+
+const indicators=evaluate('macro')
+const benchmark=indicators.path(full.rounds,end.history)
+assert.equal(benchmark[0].label,'2007 Q2')
+assert.equal(benchmark.at(-1).label,'2010 Q3')
+for(const point of benchmark)assert.deepEqual(point.actual,point.model)
+const trough=benchmark.find(x=>x.label==='2009 Q2')
+assert.equal(trough.actual[0],16269.145)
+assert.equal(trough.actual[1].toFixed(2),'-1.15')
+assert.equal(trough.actual[2].toFixed(1),'9.3')
+const holdAll=full.run(historic.map(v=>({...v,move:0})))
+const tight=indicators.path(full.rounds,holdAll)
+assert.ok(tight.at(-1).model[0]<tight.at(-1).actual[0])
+assert.ok(tight.at(-1).model[1]<tight.at(-1).actual[1])
+assert.ok(tight.at(-1).model[2]>tight.at(-1).actual[2])
+assert.equal(tight[1].model[0],tight[1].actual[0])
+assert.equal(tight[2].model[2],tight[2].actual[2])
+assert.equal(indicators.impulse(holdAll[0]).output,0)
+for(let i=0;i<14;i++)for(let j=i;j<14;j++){
+ const subset=configure({first:i+1,last:j+1,policy:31})
+ const decisions=historic.slice(i,j+1).map((v,k)=>({...v,meeting:k+1,concern:i?null:v.concern}))
+ const points=indicators.path(subset.rounds,subset.run(decisions))
+ for(const p of points)assert.deepEqual(p.model,p.actual)
+ assert.ok(points.every(p=>p.actual.every(Number.isFinite)))
+}
+console.log('Macro baseline, lags and 105 assignment windows passed')
