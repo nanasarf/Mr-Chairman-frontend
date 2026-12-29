@@ -1,3 +1,4 @@
+import {LearningProfile} from "./LearningProfile";
 import { Chairman } from './Chairman';
 import { StudentHome, StudentClassroomsPage, StudentClassroomPage } from '../features/student/home';
 import { ClassroomListPage, ClassroomDetailPage } from '../features/instructor/classrooms';
@@ -19,6 +20,7 @@ export function AppRoutes(){return <><RouteFocus/><Routes>
       </Route>
       <Route element={<Protected role="Student"/>}>
         <Route path="/student" element={<Chairman/>}/>
+        <Route path="/student/progress" element={<LearningProfile/>}/>
         <Route path="/student/join" element={<StudentHome/>}/>
         <Route path="/student/classrooms" element={<StudentClassroomsPage/>}/>
         <Route path="/student/classrooms/:classroomId" element={<StudentClassroomPage/>}/>

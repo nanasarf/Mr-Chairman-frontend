@@ -101,6 +101,7 @@ export function Shell() {
     if (workspace === "Student") {
       return [
         { to: "/student", label: "Scenarios", end: true },
+        { to: "/student/progress", label: "My progress" },
         { to: "/student/classrooms", label: "Classrooms" },
       ];
     }

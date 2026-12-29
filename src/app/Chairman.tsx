@@ -22,7 +22,7 @@ export function studentName(m:Member){
   return name&&!name.includes('@')?name:'Student · '+m.participantUserId.slice(0,6).toUpperCase();
 }
 
-function Profile(){
+export function Profile(){
   const {api}=useRuntime();
   const {user}=useAuth();
   const url='/api/v1/chairman/profile';
