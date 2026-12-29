@@ -132,7 +132,7 @@ if(typeof IntersectionObserver!=='undefined'){
 }
 const {moves,actual,dates,opening}=economy
 let {rounds,run,replay}=economy
-let liveShocks={}
+let liveShocks={},macroShocks={}
 const pct=n=>(n/100).toFixed(n%1===0?2:3)+'%'
 const cash=n=>'$'+n.toLocaleString('en-US',{maximumFractionDigits:2})
 const stepName=m=>m===0?'Hold':(m<0?'Cut ':'Raise ')+(Math.abs(m)/100).toFixed(2)
@@ -171,15 +171,18 @@ window.addEventListener('message', event=>{
      if(!Array.isArray(votes)||votes.some((v,i)=>v?.meeting!==i+1))throw Error('Invalid saved order')
      // Only committed shocks are sent. Never remove one on an older polling response.
      const changes=Object.entries(msg.live||{}).filter(([key])=>!liveShocks[key])
-     if(changes.length){
+     const newsEvents=Object.entries(msg.macroShocks||{}).filter(([key])=>!macroShocks[key])
+     if(changes.length||newsEvents.length){
        const updated={...liveShocks,...Object.fromEntries(changes)}
-       const revised=creditModel(assignmentRules,updated)
+       const incoming={...macroShocks,...Object.fromEntries(newsEvents)}
+       const revised=creditModel(assignmentRules,updated,incoming)
        revised.replay(votes)
+       macroShocks=incoming
        liveShocks=updated
        economy=revised
        ;({rounds,run,replay}=economy)
        if(!pending&&active?.stage==='meeting'&&box.open&&box.className==='meeting'&&
-          changes.some(([key])=>Number(key)===active.votes.length+1))vote()
+          changes.concat(newsEvents).some(([key])=>Number(key)===active.votes.length+1))vote()
      }
      replay(votes)
    }catch{
@@ -242,6 +245,20 @@ function trail(n){
  const {chapter}=rounds[n]
  return `<div class="meetings"><span class="now">Chapter ${chapter} / 8</span><span>${dates[n]}</span></div>`
 }
+function eventName({kind,bp}){
+ const label={inflation:'CPI inflation',unemployment:'Unemployment',demand:'Demand · real GDP'}[kind]
+ return label+' '+signed(bp/100)+(kind==='demand'?'%':' pp')
+}
+function bulletin(event){
+ if(!event)return ''
+ const {kind,bp}=event
+ const story={
+   demand:['Customers cancel orders. Firms cut production.','New orders arrive faster than expected. Firms expand production.'],
+   unemployment:['Employers fill more vacancies than expected.','Layoffs leave more people looking for work.'],
+   inflation:['Price growth slows as shipping costs ease.','Higher shipping costs push consumer prices up faster.']
+ }[kind][Number(bp>0)]
+ return `<aside class="bulletin" role="alert"><small>Classroom shock · This quarter</small><strong>${eventName(event)}</strong>${story} ${kind==='demand'?'':'The change is in percentage points.'} The bank’s margin is unchanged by this shock.</aside>`
+}
 function vote(){
  if(!allowed||pending||(!active&&archive.length))return
  if(!active)active={votes:[],stage:'meeting',view:null}
@@ -252,7 +269,7 @@ function vote(){
  purchases=null
  available=moves.filter(m=>prev.target+m>=25)
  page('Meeting '+(n+1)+' / '+rounds.length,`<div class="cabinet"><div class="desk">${trail(n)}<h2>${title}</h2>
- <p>${scene}</p>
+ ${bulletin(next.macroShock)}<p>${scene}</p>
  ${next.shock?`<p><b role="alert">${next.liveBp?'Live credit update · Review your vote':'Credit shock'}</b> · The bank’s margin is ${Math.abs(next.shock)} bp ${next.shock>0?'above':'below'} baseline for this meeting only. The quote includes it.</p>`:''}<small>Federal funds target · ${rate(prev.target)}</small>
  ${options(0,available.map(m=>stepName(m)+'<br>'+rate(prev.target+m)))}
  ${next.qe?`<p>Quantitative easing (QE) · Buy longer-term securities? In this model, purchases reduce the margin by 25 bp for this round only.</p>${options(3,['No purchases','Buy securities'])}`:''}
@@ -268,7 +285,7 @@ function line(name,value){return `<div class="ledger"><span>${name}</span><b>${v
 function castVote(){
  if(!active||active.stage!=='meeting'||choice===null||pred===null||(rounds[active.votes.length]?.qe&&purchases===null))return
  if(!allowed||pending)return
- const vote={meeting:active.votes.length+1,liveBp:rounds[active.votes.length].liveBp,move:available[choice],purchases,forecast:pred,concern:active.view}
+ const vote={meeting:active.votes.length+1,liveBp:rounds[active.votes.length].liveBp,macroShock:rounds[active.votes.length].macroShock,move:available[choice],purchases,forecast:pred,concern:active.view}
  if(archive.length)return accept(vote)
  const id=crypto.randomUUID()
  pending={id,vote}
@@ -306,6 +323,7 @@ function effect(){
  <p>${comparison}</p>
  ${r.purchases==null?'':`<p>${r.purchases?'Your purchases lower':'Purchases would have lowered'} annual interest by $250 in this model.</p>`}
  <p>${n===rounds.length-1?(r.affordable?'The printer orders the press.':'The printer postpones the purchase.'):(r.affordable?'The quote is within budget for now.':'The quote is above budget for now.')} The shop can spend up to $7,000 a year on interest.</p>
+ ${rounds[n].macroShock?`<p>Classroom shock · ${eventName(rounds[n].macroShock)}. The comparison below holds that shock constant.</p>`:''}
  ${policyPulse(r)}
  ${primary(n===rounds.length-1?'Reveal history':'Next meeting · '+dates[n+1],n===rounds.length-1?'finishRun()':'vote()')}</div>
  <aside class="docket"><small>Loan rate change · basis points</small>
@@ -390,19 +408,38 @@ function outlook(runIndex,rows){
  return `<section class="outlook" aria-label="Economic comparison" data-run="${runIndex}">
   <div class="outlook-top"><h3>The economy under your policy</h3><small>Classroom model · Ungraded</small></div>
   <div class="metric-buttons">${indicators.map((name,i)=>`<button aria-pressed="${!i}" onclick="plotMetric(${i})">${name}</button>`).join('')}</div>
+  ${rounds.some(r=>r.macroShock)?`<div class="shock-dates">${rounds.map((r,n)=>r.macroShock?`<button onclick="jumpQuarter('${r.id}')">${dates[n]} · ${eventName(r.macroShock)}</button>`:'').join('')}</div>`:''}
   <div id="metric-chart">${chartMarkup(points,0,points.length-1)}</div>
   <label class="period-slider">Quarter<input aria-label="Comparison quarter" aria-valuetext="${points.at(-1).label}" type="range" min="0" max="${points.length-1}" value="${points.length-1}" oninput="inspectQuarter()"></label>
   <details><summary>How the comparison works</summary>
   <p>These are revised US data. Your line adds an illustrative policy effect to that history. It cannot tell us whether you would have prevented a recession.</p>
   <p>The model compares your rate with the Fed’s, weighted by days. It treats active purchases as 0.25 percentage points of easing on either path. The final gap lasts through two more quarters. Bank-specific shocks affect the printer only.</p>
   <p>One percentage point of easier policy for a quarter raises next quarter’s modeled GDP level by 0.22%. A 1% output gain raises inflation by 0.16 percentage points and lowers unemployment by 0.40 points one quarter later. GDP and inflation effects retain 60% each quarter. These are teaching assumptions.</p>
+  ${rounds.some(r=>r.macroShock)?'<p>Shocks enter once in their meeting quarter and add together. Demand moves GDP, then prices and hiring. Direct inflation and unemployment shocks affect only their own indicator. Each direct shock retains 60% per quarter. Loan forecast scores are independent of these shocks.</p>':''}
   <p>US data via FRED · <a href="https://fred.stlouisfed.org/series/GDPC1" target="_blank" rel="noopener">BEA real GDP ↗</a> · <a href="https://fred.stlouisfed.org/series/CPIAUCNS" target="_blank" rel="noopener">BLS CPI-U ↗</a> · <a href="https://fred.stlouisfed.org/series/UNRATE" target="_blank" rel="noopener">BLS unemployment ↗</a></p>
   </details>
  </section>`
 }
+function jumpQuarter(day){
+ const date=new Date(day)
+ const label=date.getUTCFullYear()+' Q'+(1+Math.floor(date.getUTCMonth()/3))
+ const root=document.querySelector('.outlook')
+ const points=macro.path(rounds,run(archive[+root.dataset.run].votes))
+ root.querySelector('input').value=points.findIndex(p=>p.label===label)
+ const event=rounds.find(r=>r.id===day).macroShock
+ plotMetric(['demand','inflation','unemployment'].indexOf(event.kind))
+}
 function readout(point,i){
+ const delta=value=>i?signed(value)+' pp':signed(value,1)+'B'
+ const direct=point.events.filter(e=>e.kind===['demand','inflation','unemployment'][i])
+   .reduce((total,e)=>total+e.bp/100,0)*(i?1:point.actual[0]/100)
+ const carried=point.imposed[i]-direct
+ const breakdown=Math.abs(carried)>=(i?0.005:0.05)?
+   `<br>New shocks ${delta(direct)} · Earlier shocks ${delta(carried)}`:''
+ const attribution=point.hasEvents?`<p class="attribution">Your policy <b>${delta(point.policy[i])}</b> · Class shocks <b>${delta(point.imposed[i])}</b>${breakdown}</p>`:''
+
  const diff=point.model[i]-point.actual[i]
- return `<div class="macro-values"><strong>${point.label}</strong><div>Model<b>${measure(point.model[i],i)}</b></div><div>Historical<b>${measure(point.actual[i],i)}</b></div><div>Difference<b>${i?signed(diff)+' pp':signed(diff,1)+'B'}</b></div></div>`
+ return `<div class="macro-values"><strong>${point.label}</strong><div>Model<b>${measure(point.model[i],i)}</b></div><div>Historical<b>${measure(point.actual[i],i)}</b></div><div>Difference<b>${delta(diff)}</b></div></div>${attribution}`
 }
 function chartMarkup(points,i,q){
  const values=points.flatMap(p=>[p.model[i],p.actual[i]])

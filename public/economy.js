@@ -21,7 +21,7 @@ const calendar=[
  source:id.replaceAll('-','')+(['2008-01-22','2008-12-16'].includes(id)?'b':'a')
 }))
 
-function creditModel({first=1,last=3,policy=15,shockMeeting=0,shockBp=0}={},live={}){
+function creditModel({first=1,last=3,policy=15,shockMeeting=0,shockBp=0}={},live={},macroShocks={}){
  if(!Number.isInteger(first)||!Number.isInteger(last)||first<1||last>calendar.length||last<first||
     ![31,15,14,7,6,12].includes(policy)||![-50,-25,0,25,50].includes(shockBp)||
     (shockBp ? !Number.isInteger(shockMeeting)||shockMeeting<first||shockMeeting>last : shockMeeting!==0))
@@ -37,7 +37,10 @@ function creditModel({first=1,last=3,policy=15,shockMeeting=0,shockBp=0}={},live
    const liveBp=live[i+1]??0
    if(![-50,-25,0,25,50].includes(liveBp)||(liveBp&&first+i===shockMeeting))throw Error('Invalid live shock')
    const shock=first+i===shockMeeting?shockBp:liveBp
-   return {...r,shock,liveBp,margin:r.margin+shock,after:first+i===1 && last>1?'news':'effect'}
+   const macroShock=macroShocks[i+1]??null
+   if(macroShock&&(shock||!['inflation','unemployment','demand'].includes(macroShock.kind)||
+      ![-50,-25,25,50].includes(macroShock.bp)))throw Error('Invalid economic shock')
+   return {...r,shock,liveBp,macroShock,margin:r.margin+shock,after:first+i===1 && last>1?'news':'effect'}
  })
  function advance(previous,round,decision,index){
    const {move,forecast,meeting,concern,purchases}=decision

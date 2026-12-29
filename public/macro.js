@@ -30,17 +30,31 @@ const macro = (()=>{
     if(!rows.length||rows.length>rounds.length)throw Error('Missing policy history')
     const votes=rows.map((row,i)=>{
       const r=rounds[i]
-      return {day:Date.parse(r.id),gap:(stance(r.actual,r.qe)-stance(row.target,row.purchases))/100}
+      return {day:Date.parse(r.id),event:r.macroShock,gap:(stance(r.actual,r.qe)-stance(row.target,row.purchases))/100}
     })
     const first=quarter(new Date(votes[0].day)),last=quarter(new Date(votes.at(-1).day))
     if(first<1||last+3>=history.length)throw Error('Outside historical series')
     const result=[]
-    let state=initial
+    // Track imposed shocks separately so the review can isolate student policy.
+    let state=initial,external=initial,labor=0
+    const hasEvents=votes.some(v=>v.event)
     for(let q=first-1;q<=last+3;q++){
       const actual=history[q]
-      result.push({label:label(q),actual,model:[
-        actual[0]*(1+state.output/100),actual[1]+state.prices,actual[2]+state.unemployment
-      ]})
+      const events=[]
+      for(const {day,event} of votes){
+        if(!event||day<start(q)||day>=start(q+1))continue
+        events.push(event)
+        const amount=event.bp/100
+        if(event.kind==='unemployment')labor+=amount
+        if(event.kind==='demand')external={...external,output:external.output+amount}
+        if(event.kind==='inflation')external={...external,prices:external.prices+amount}
+      }
+      const policy=[actual[0]*state.output/100,state.prices,state.unemployment]
+      const imposed=[actual[0]*external.output/100,external.prices,external.unemployment+labor]
+      const model=actual.map((value,i)=>value+policy[i]+imposed[i])
+      result.push({label:label(q),actual,model,policy,imposed,events,hasEvents})
+      external=step(external,0)
+      labor*=0.6
       // Weight by days, so two votes eight days apart do not each count as a quarter.
       let spread=0
       for(const [i,vote] of votes.entries()){
