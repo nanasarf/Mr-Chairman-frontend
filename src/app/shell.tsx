@@ -107,6 +107,7 @@ export function Shell() {
 
     return [
       { to: "/instructor", label: "Episodes", end: true },
+      { to: "/instructor/assignments", label: "Assignments" },
       { to: "/instructor/classrooms", label: "Classrooms" },
     ];
   }, [workspace]);
@@ -160,7 +161,7 @@ export function Shell() {
                     )
                   }
                 >
-                  {professorLabel}
+                  Switch role
                 </button>
                 {openMenu === "workspace" && (
                   <div
@@ -184,7 +185,7 @@ export function Shell() {
                 )}
               </div>
             ) : (
-              <span className="workspace-chip">{workspace} Workspace</span>
+              null
             )}
 
             <div className="menu-dropdown">

@@ -13,6 +13,7 @@ export function AppRoutes(){return <><RouteFocus/><Routes>
       <Route index element={<HomeRedirect/>}/>
       <Route element={<Protected role="Instructor"/>}>
         <Route path="/instructor" element={<Chairman teaching/>}/>
+        <Route path="/instructor/assignments" element={<Chairman teaching results/>}/>
         <Route path="/instructor/classrooms" element={<ClassroomListPage/>}/>
         <Route path="/instructor/classrooms/:classroomId" element={<ClassroomDetailPage/>}/>
       </Route>

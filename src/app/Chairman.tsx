@@ -1,101 +1,182 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { useAuth, useRuntime } from './runtime';
-import { courseService } from '../features/courses/service';
+import {useRef,useEffect,useState} from 'react';
+import {Link,useNavigate,useSearchParams} from 'react-router-dom';
+import {useQuery,useMutation} from '@tanstack/react-query';
+import {useAuth,useRuntime} from './runtime';
+import {courseService} from '../features/courses/service';
 import './chairman.css';
 
-const root = '/api/v1/chairman/2007';
-type Room = {id: string; name: string};
-type Vote = {student: string; meeting: number; move: number; forecast: number; concern: number | null};
-type Progress = {enabled: boolean; votes: Vote[]};
+const catalog=[{id:'2007',title:'Before the Vote',src:'/before-the-vote.html',meetings:['Sep 18','Oct 31','Dec 11']}];
+type Scenario=typeof catalog[number];
+type Room={id:string;name:string};
+type Vote={student:string;meeting:number;move:number;forecast:number;concern:number|null};
+type Progress={assigned:boolean;enabled:boolean;finished:boolean;instructions:string;votes:Vote[];scores?:Record<string,number>};
+type Member={participantUserId:string;displayName?:string|null;userName:string|null};
+export function studentName(m:Member){
+  const name=m.displayName?.trim()||m.userName?.trim();
+  return name&&!name.includes('@')?name:'Student · '+m.participantUserId.slice(0,6).toUpperCase();
+}
 
-export function Chairman({teaching = false}: {teaching?: boolean}) {
-  const {api} = useRuntime();
-  const {user} = useAuth();
-  const [params] = useSearchParams();
-  const [selected, select] = useState(params.get('room') || '');
-  const path = teaching ? 'teaching' : 'learning';
-  const rooms = useQuery({
-    queryKey: ['user', user!.id, '2007', path],
-    queryFn: ({signal}) => api.json<Room[]>(root + '/' + path, {signal}),
-    refetchInterval: 30000
-  });
-  const room = rooms.data?.find(r => r.id === selected) ?? rooms.data?.[0];
-  const url = root + '/' + room?.id;
-  const progress = useQuery({
-    queryKey: ['user', user!.id, '2007', path, room?.id],
-    enabled: !!room,
-    queryFn: ({signal}) => api.json<Progress>(url + (teaching ? '/results' : '/mine'), {signal}),
-    refetchInterval: 15000
-  });
-  const enabled = !!room && progress.isSuccess && progress.data.enabled;
-  return <section className="chairman">
+function Profile(){
+  const {api}=useRuntime();
+  const {user}=useAuth();
+  const url='/api/v1/chairman/profile';
+  const profile=useQuery({queryKey:['user',user!.id,'className'],queryFn:({signal})=>api.json<{displayName:string}>(url,{signal})});
+  const [editing,edit]=useState(false);
+  const save=useMutation({mutationFn:(displayName:string)=>api.json(url,{method:'PUT',body:{displayName}}),
+    onSuccess:async()=>{await profile.refetch();edit(false)}});
+  if(!editing)return <button className="quiet" onClick={()=>edit(true)}>{profile.data?.displayName||'Set display name'}</button>;
+  return <form className="mc-actions" onSubmit={e=>{e.preventDefault();save.mutate(String(new FormData(e.currentTarget).get('name')).trim())}}>
+    <input aria-label="Display name across classes" name="name" placeholder="Your name" defaultValue={profile.data?.displayName} maxLength={80} pattern="[^@]+" required/>
+    <button disabled={save.isPending}>Save name</button><button type="button" className="quiet" onClick={()=>edit(false)}>Cancel</button>
+    {save.isError&&<span role="alert">Could not save name.</span>}
+  </form>;
+}
+
+export function Chairman({teaching=false,results=false}:{teaching?:boolean;results?:boolean}){
+  const {api}=useRuntime();
+  const {user}=useAuth();
+  const [params,setParams]=useSearchParams();
+  const path=teaching?'teaching':'learning';
+  const rooms=useQuery({queryKey:['user',user!.id,'rooms',path],
+    queryFn:({signal})=>api.json<Room[]>('/api/v1/chairman/2007/'+path,{signal}),refetchInterval:30000});
+  const room=rooms.data?.find(r=>r.id===params.get('room'))??rooms.data?.[0];
+  return <section className={'chairman'+(results?' book':'')}>
+    {results&&<header><p className="eyebrow">Professor / Gradebook</p><h1>Assignments</h1></header>}
     <div className="controls">
-      {room && <select aria-label="Classroom" value={room.id} onChange={e => select(e.target.value)}>
-        {rooms.data?.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
-      </select>}
-      {!teaching && <Link to="/student/join">Join a class</Link>}
-      {teaching && !room && <Link to="/instructor/classrooms">Manage classes</Link>}
-      {rooms.isError || progress.isError ? <span role="alert">Class access unavailable. <button onClick={() => void (room ? progress : rooms).refetch()}>Retry</button></span>
-      : room && progress.data && (teaching ?
-        <Professor key={room.id} room={room.id} data={progress.data} refresh={() => void progress.refetch()}/>
-        : <span>{enabled ? progress.data.votes.length + ' / 3 votes saved' : 'Unassigned'}</span>)}
+      {room&&<label>Class <select aria-label="Classroom" value={room.id} onChange={e=>setParams({room:e.target.value})}>
+        {rooms.data?.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}
+      </select></label>}
+      {!teaching&&<><Link to="/student/join">Join a class</Link><Profile/></>}
+      {teaching&&!room&&<Link to="/instructor/classrooms">Manage classes</Link>}
+      {rooms.isError&&<button onClick={()=>void rooms.refetch()}>Retry classes</button>}
+      {results&&<Link to={'/instructor?room='+(room?.id??'')}>Browse episodes ↗</Link>}
     </div>
-    <Episode key={[user!.id,path,room?.id,enabled].join('/')} url={url} progress={!teaching && enabled ? progress.data : undefined}
-      refresh={() => void progress.refetch()}/>
+    {catalog.map(s=><Entry key={[user!.id,path,room?.id,s.id,results].join('/')}
+      scenario={s} room={room} teaching={teaching} results={results}/>)}
   </section>;
 }
 
-function Professor({room, data, refresh}: {room:string; data:Progress; refresh:()=>void}) {
-  const {api} = useRuntime();
-  const {user} = useAuth();
-  const roster = useQuery({queryKey:['user',user!.id,'episodeRoster',room],
-    queryFn: ({signal}) => courseService(api).roster(room, signal), refetchInterval:30000});
-  const assign = useMutation({
-    mutationFn: () => api.json(root+'/'+room+'/assignment',{method:'PUT',body:{enabled:!data.enabled}}),
-    onSuccess: refresh
+type Action='assign'|'edit'|'pause'|'resume'|'finish';
+function Entry({scenario,room,teaching,results}:{scenario:Scenario;room?:Room;teaching:boolean;results:boolean}){
+  const {api}=useRuntime();
+  const {user}=useAuth();
+  const navigate=useNavigate();
+  const url='/api/v1/chairman/'+scenario.id+'/'+room?.id;
+  const query=useQuery({queryKey:['user',user!.id,url,teaching],enabled:!!room,
+    queryFn:({signal})=>api.json<Progress>(url+(teaching?'/results':'/mine'),{signal}),refetchInterval:15000});
+  const data=query.isSuccess?query.data:undefined;
+  const [action,setAction]=useState<Action>('assign');
+  const modal=useRef<HTMLDialogElement>(null);
+  const update=useMutation({
+    mutationFn:(instructions?:string)=>api.json(url+'/assignment',{method:'PUT',body:{
+      enabled:action==='assign'||action==='resume'||(action==='edit'&&data?.enabled),
+      finished:action==='finish',instructions}}),
+    onSuccess:async()=>{await query.refetch();modal.current?.close()}
   });
-  return <>
-    <button disabled={assign.isPending} onClick={() => assign.mutate()}>{data.enabled?'Pause assignment':'Assign Before the Vote'}</button>
-    {assign.isError && <span role="alert">Could not update assignment.</span>}
-    <details><summary>Class results · {data.votes.filter(v=>v.meeting===3).length} finished</summary>
-      {roster.isError && <p>Roster unavailable.</p>}
-      {roster.data?.map(person => {
-        const votes = data.votes.filter(v=>v.student===person.participantUserId);
-        return <div key={person.participantUserId}><b>{person.userName || person.email}</b> · {votes.length}/3
-          {votes.map(v=><div key={v.meeting}>{['Sep','Oct','Dec'][v.meeting-1]} · {v.move} bp · Loan forecast {['down','flat','up'][v.forecast]}
-            {v.meeting===2 && v.concern!==null && ' · Hiring concern '+['lower','unchanged','higher'][v.concern]}</div>)}
-        </div>;
-      })}
-    </details>
-  </>;
+  const open=(next:Action)=>{update.reset();setAction(next);modal.current?.showModal()};
+  const editing=action==='assign'||action==='edit';
+  const label={assign:'Assign episode',edit:'Save changes',pause:'Pause assignment',resume:'Resume assignment',finish:'Mark as finished'}[action];
+  const status=data?.finished?'Finished':data?.enabled?'Active':data?.assigned?'Paused':'Unassigned';
+  return <article className="mc-entry">
+    {query.isError&&<button onClick={()=>void query.refetch()}>Retry assignment</button>}
+    {results?data&&room&&(data.assigned?
+      <Results scenario={scenario} room={room} data={data} status={status} open={open}/>:
+      <p className="empty-book">No assignment for {scenario.title} in {room.name}. <Link to={'/instructor?room='+room.id}>Choose an episode</Link></p>):
+      <>
+        {!teaching&&data&&<div className="mc-status">
+          {data.votes.length===scenario.meetings.length?'Submitted':data.enabled?data.votes.length+' / '+scenario.meetings.length+' votes saved':status}
+          {data.instructions&&<span>{data.instructions}</span>}
+        </div>}
+        <Episode key={status} url={url} scenario={scenario} teaching={teaching} progress={data}
+          refresh={()=>void query.refetch()} manage={()=>{
+            if(!room)return navigate('/instructor/classrooms');
+            if(data?.assigned)return navigate('/instructor/assignments?room='+room.id+'#'+scenario.id);
+            if(data)open('assign');
+          }}/>
+      </>}
+    {teaching&&room&&<dialog className="mc-modal" ref={modal} aria-label={label}>
+      <form key={action+data?.instructions} onSubmit={e=>{e.preventDefault();update.mutate(editing?String(new FormData(e.currentTarget).get('note')).trim():undefined)}}>
+        <p className="eyebrow">{room.name} / {status}</p><h2>{scenario.title}</h2>
+        {editing?<label>Class instructions (optional)<textarea name="note" maxLength={240} defaultValue={data?.instructions} rows={3}/></label>:
+          <p>{action==='finish'?'This closes voting permanently. Students can review saved decisions. Incomplete attempts stay unranked.':
+            action==='pause'?'Voting stops until you resume. Saved decisions stay available.':'Students can continue from their last saved vote.'}</p>}
+        {update.isError&&<p role="alert">Change failed. Refresh and try again.</p>}
+        <div className="mc-actions"><button type="button" className="quiet" onClick={()=>modal.current?.close()}>Cancel</button><button disabled={update.isPending}>{label}</button></div>
+      </form>
+    </dialog>}
+  </article>;
 }
 
-function Episode({url, progress, refresh}: {url:string; progress?:Progress; refresh:()=>void}) {
-  const frame = useRef<HTMLIFrameElement>(null);
-  const {api} = useRuntime();
-  useEffect(() => {
-    if (!progress?.enabled) return;
-    const controller = new AbortController();
-    async function receive(e:MessageEvent) {
-      const child = frame.current?.contentWindow;
-      if(!child || e.source!==child || e.origin!==location.origin || e.data?.type!=='chairman:vote') return;
-      const {id,vote} = e.data;
-      let ok = false;
-      try {
-        await api.json(url+'/votes',{method:'POST', body:vote, signal:controller.signal});
-        ok = true;
-      } catch { /* The episode offers a reload to reconcile an uncertain write. */ }
-      if(controller.signal.aborted) return;
+function Results({room,scenario,data,status,open}:{room:Room;scenario:Scenario;data:Progress;status:string;open:(a:Action)=>void}){
+  const {api}=useRuntime();
+  const {user}=useAuth();
+  const roster=useQuery({queryKey:['user',user!.id,'episodeRoster',room.id],
+    queryFn:({signal})=>courseService(api).roster(room.id,signal),refetchInterval:15000});
+  const members=new Map<string,Member>(roster.data?.map(p=>[p.participantUserId,p]));
+  for(const v of data.votes)if(!members.has(v.student))members.set(v.student,{participantUserId:v.student,userName:null});
+  const rows=Array.from(members,([id,person])=>({id,name:studentName(person),score:data.scores?.[id],
+    votes:data.votes.filter(v=>v.student===id)})).sort((a,b)=>(b.score??-1)-(a.score??-1)||b.votes.length-a.votes.length||a.name.localeCompare(b.name));
+  const done=rows.filter(r=>r.score!=null);
+  return <section className="mc-results" id={scenario.id}>
+    <header><small>{status} · {room.name}</small><h2>{scenario.title}</h2>
+      <p>{done.length} of {rows.length} submitted</p>
+      {data.instructions&&<p>{data.instructions}</p>}
+      {!data.finished&&<div className="mc-actions">
+        <button onClick={()=>open('edit')}>Edit instructions</button>
+        <button className="quiet" onClick={()=>open(data.enabled?'pause':'resume')}>{data.enabled?'Pause':'Resume'}</button>
+        <button className="quiet" onClick={()=>open('finish')}>Mark as finished</button>
+      </div>}
+    </header>
+    <h3>{data.finished?'Final rankings':'Class progress'}</h3>
+    <p>One point per correct loan forecast. Equal scores share a rank. Only completed submissions count.</p>
+    {roster.isError&&<button onClick={()=>void roster.refetch()}>Retry roster</button>}
+    {roster.isSuccess&&!rows.length&&<p>No students enrolled.</p>}
+    {rows.map(r=><details key={r.id}>
+      <summary><span>{r.score==null?'—':'#'+(1+done.filter(x=>x.score!>r.score!).length)}</span>
+        <b>{r.name}</b><span>{r.votes.length===scenario.meetings.length?'Submitted':r.votes.length?r.votes.length+' saved':'No votes'}</span>
+        <strong>{r.score==null?'—':r.score+' / '+scenario.meetings.length}</strong></summary>
+      {r.votes.length===0&&<p>No recorded decisions.</p>}
+      {r.votes.map(v=><div className="mc-ballot" key={v.meeting}>
+        <b>{scenario.meetings[v.meeting-1]}</b>
+        <span>{v.move===0?'Hold':(v.move>0?'Raise ':'Cut ')+Math.abs(v.move)+' bp'}</span>
+        <span>Loan forecast · {['Fall','Flat','Rise'][v.forecast]}</span>
+        {v.meeting===2&&v.concern!=null&&<span>Hiring concern · {['Lower','Unchanged','Higher'][v.concern]}</span>}
+      </div>)}
+    </details>)}
+  </section>;
+}
+
+function Episode({url,scenario,teaching,progress,manage,refresh}:{url:string;scenario:Scenario;teaching:boolean;progress?:Progress;manage:()=>void;refresh:()=>void}) {
+  const frame=useRef<HTMLIFrameElement>(null);
+  const {api}=useRuntime();
+  const latest=useRef({manage,refresh});
+  latest.current={manage,refresh};
+  const enabled=!teaching&&!!progress?.enabled;
+  useEffect(()=>{
+    const controller=new AbortController();
+    async function receive(e:MessageEvent){
+      const child=frame.current?.contentWindow;
+      if(!child||e.source!==child||e.origin!==location.origin)return;
+      if(teaching&&e.data?.type==='chairman:manage'){latest.current.manage();return}
+      if(!enabled||e.data?.type!=='chairman:vote')return;
+      const {id,vote}=e.data;
+      let ok=false;
+      try{
+        await api.json(url+'/votes',{method:'POST',body:vote,signal:controller.signal});
+        ok=true;
+      }catch{ /* Reload to reconcile an uncertain write. */ }
+      if(controller.signal.aborted)return;
       child.postMessage({type:'chairman:receipt',id,ok},location.origin);
-      refresh();
+      latest.current.refresh();
     }
     window.addEventListener('message',receive);
-    return () => {window.removeEventListener('message',receive);controller.abort()};
-  },[api,url,progress?.enabled]);
-  return <iframe title="Before the Vote" ref={frame} src="/before-the-vote.html"
-    onLoad={() => frame.current?.contentWindow?.postMessage({
-      type:'chairman:init',enabled:!!progress?.enabled,votes:progress?.votes ?? []
-    },location.origin)}/>;
+    return ()=>{window.removeEventListener('message',receive);controller.abort()};
+  },[api,url,teaching,enabled]);
+  function sync(){
+    frame.current?.contentWindow?.postMessage({type:'chairman:init',teaching,enabled,
+      assigned:!!progress?.assigned,finished:!!progress?.finished,
+      votes:teaching?[]:progress?.votes??[]},location.origin);
+  }
+  useEffect(sync,[progress,enabled,teaching]);
+  return <iframe title={scenario.title} ref={frame} src={scenario.src} onLoad={sync}/>;
 }
