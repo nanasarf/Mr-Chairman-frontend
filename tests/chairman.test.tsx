@@ -200,3 +200,29 @@ it('rehearses a draft without writing votes or losing the setup',async()=>{
   expect(screen.getByLabelText('Meeting preset')).toHaveValue('panic');
   expect(calls.some(p=>/\/(votes|assignment)$/.test(p))).toBe(false);
 });
+
+import {gradebook,gradeCsv} from '../src/app/Chairman';
+const sampleGrades=[
+  {id:'first1',name:'Sam',score:2,votes:[]},
+  {id:'second',name:'Sam',score:2,votes:[]},
+  {id:'third3',name:'Ana',score:0,votes:[]},
+  {id:'fourth',name:'=SUM(1,2)',votes:[{student:'fourth',meeting:2,move:-25,forecast:1,purchases:false,concern:2}]},
+  {id:'fifth5',name:'Jo',votes:[]}
+];
+it('keeps competition ranks, zero scores and distinct names when filtering the gradebook',()=>{
+  const rows=gradebook(sampleGrades,'','All students');
+  expect(rows.map(r=>r.rank)).toEqual([1,1,3,undefined,undefined]);
+  expect(rows[0].name).not.toBe(rows[1].name);
+  expect(gradebook(sampleGrades,' ANA ','Submitted')[0]).toMatchObject({score:0,rank:3});
+  expect(gradebook(sampleGrades,'','Not started').map(r=>r.name)).toEqual(['Jo']);
+  expect(gradebook(sampleGrades,'Sam','In progress')).toHaveLength(0);
+});
+it('exports only the selected rows and aligns decisions by meeting without scoring partial work',()=>{
+  const csv=gradeCsv(gradebook(sampleGrades,'','In progress'),['Day 1','Day 2'],'Econ "A"','Crisis','Active');
+  expect(csv.trim().split('\r\n')).toHaveLength(2);
+  expect(csv).not.toContain('Ana');
+  expect(csv).toContain('"Econ ""A"""');
+  expect(csv).toContain("'=SUM(1,2)");
+  expect(csv).toContain('"In progress",1,"",2,"","","","","",-25,"Flat","No","Higher"');
+  expect(csv).not.toContain('fourth');
+});
