@@ -272,3 +272,11 @@ body .login-form a{color:#ffc496;text-decoration:underline}
 #main .grade-count button:hover{text-decoration:underline}
 @media(max-width:900px){.grade-tools{grid-template-columns:1fr 1fr}.grade-tools input{grid-column:1/-1}}
 @media(max-width:550px){.grade-tools{grid-template-columns:1fr}}
+
+.chairman .practice-sync{background:#10242b;color:#e3f7ed;padding:6px 18px;font-size:14px}
+.chairman .practice-sync button{color:#ffe296;background:transparent;text-decoration:underline}
+.mc-results .practice-report{background:#121e26;border-inline-start:3px solid #f7c453;padding:18px;margin-block:18px;color:#fff5de}
+.mc-results .practice-report p{font-size:14px;color:#ced8df;line-height:1.55}
+.mc-results .practice-report>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:12px;margin-block:18px}
+.mc-results .practice-report span{color:#dbe9ed;font-size:15px}
+.mc-results .practice-report b{display:block;font-size:21px;color:#ffda85;font-variant-numeric:tabular-nums}

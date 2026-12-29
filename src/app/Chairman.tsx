@@ -16,7 +16,7 @@ type Vote={purchases?:boolean|null;student:string;meeting:number;move:number;for
 const shockLabels={credit:'Bank margin',inflation:'CPI inflation',unemployment:'Unemployment',demand:'Demand'};
 type ShockKind=keyof typeof shockLabels;
 type MacroShock={kind:Exclude<ShockKind,'credit'>;bp:number};
-export type Progress={macroShocks?:Record<number,MacroShock>;live?:Record<number,number>;rules?:Rules;assigned:boolean;enabled:boolean;finished:boolean;instructions:string;votes:Vote[];scores?:Record<string,number>};
+export type Progress={practiceRevision?:number;workbook?:unknown;practice?:Record<string,PracticeSummary>;macroShocks?:Record<number,MacroShock>;live?:Record<number,number>;rules?:Rules;assigned:boolean;enabled:boolean;finished:boolean;instructions:string;votes:Vote[];scores?:Record<string,number>};
 type Member={participantUserId:string;displayName?:string|null;userName:string|null};
 export function studentName(m:Member){
   const name=m.displayName?.trim()||m.userName?.trim();
@@ -169,6 +169,40 @@ function Entry({scenario,room,teaching,results,lessonId,handled}:{lessonId?:stri
   </article>;
 }
 
+type PracticeSummary={
+  answered:number;hits:number[];checks:boolean[];replays:number;stress:number;guided:number;
+  reasons:Record<number,{goal:number;risk:number|null}>;
+};
+const focusLabels=['Jobs','Inflation','Borrowing','Savings'];
+const skills=['Transmission','Trade-offs','Adaptation','Consistency'];
+const series=['Real GDP','Inflation','Unemployment'];
+function PracticeOverview({reports}:{reports:PracticeSummary[]}){
+  if(!reports.length)return null;
+  const attempts=reports.reduce((total,r)=>total+r.answered,0);
+  const count=(key:'replays'|'stress'|'guided')=>reports.reduce((total,r)=>total+r[key],0);
+  return <section aria-label="Practice insights" className="practice-report">
+    <h3>Practice insights</h3>
+    <p>Ungraded · {reports.length} students with saved activity. Accuracy uses first-run responses only. Skips are excluded.</p>
+    <div>{series.map((name,i)=><span key={name}>{name}<b>{attempts?reports.reduce((total,r)=>total+r.hits[i],0)+' / '+attempts:'—'}</b></span>)}</div>
+    <div>{skills.map((label,i)=>{
+      const answered=reports.filter(r=>r.checks.length>i);
+      return <span key={label}>{label}<b>{answered.length?answered.filter(r=>r.checks[i]).length+' / '+answered.length:'—'}</b></span>;
+    })}</div>
+    <p>Completed replays · {count('replays')} total · {count('guided')} guided · {count('stress')} stress tests. Categories can overlap. Latest 10 runs per student.</p>
+  </section>;
+}
+function PracticeDetail({report,dates,score}:{report:PracticeSummary;dates:readonly string[];score?:number|null}){
+  const points=score!=null&&report.checks.length===4?Math.round(25*score/dates.length)+
+    report.checks.reduce((total,hit,i)=>total+(hit?[25,20,20,10][i]:0),0):null;
+  return <section className="practice-report">
+    <h4>Ungraded practice{points!=null?' · '+points+' / 100':''}</h4>
+    <p>{report.replays} completed · {report.guided} guided · {report.stress} stress tests</p>
+    {report.answered>0&&<div>{series.map((label,i)=><span key={label}>{label}<b>{report.hits[i]} / {report.answered}</b></span>)}</div>}
+    {report.checks.length>0&&<p>{report.checks.map((hit,i)=>skills[i]+(hit?' ✓':' · revisit')).join(' / ')}</p>}
+    {Object.entries(report.reasons).map(([n,r])=><p key={n}>{dates[Number(n)]} · Priority {focusLabels[r.goal]}{r.risk!=null?' · Watch '+focusLabels[r.risk]:''}</p>)}
+  </section>;
+}
+
 type Grade={id:string;name:string;score?:number|null;votes:Vote[]};
 const stages=['All students','Submitted','In progress','Not started'] as const;
 function stage(row:Grade){
@@ -250,6 +284,7 @@ function Results({room,scenario,data,status,open,refresh}:{refresh:()=>Promise<u
     </header>
     {data.live&&<LiveDesk room={room} scenario={scenario} data={data} refresh={refresh}/>}
     {scenario.id==="2007"&&<ClassAnalysis data={data} names={new Map(rows.map(r=>[r.id,r.name]))}/>}
+    <PracticeOverview reports={Object.values(data.practice??{})}/>
     <h3 className="grade-heading" ref={list} tabIndex={-1}>{data.finished?'Final rankings':'Class progress'}</h3>
     <p>One point per correct loan forecast. Equal scores share a rank. Only completed submissions count.</p>
     {roster.isError&&<button onClick={()=>void roster.refetch()}>Retry roster</button>}
@@ -273,6 +308,7 @@ function Results({room,scenario,data,status,open,refresh}:{refresh:()=>Promise<u
       <summary><span>{r.rank==null?'—':'#'+r.rank}</span>
         <b>{r.name}</b><span>{r.status==='In progress'?r.votes.length+' / '+dates.length+' saved':r.status}</span>
         <strong>{r.score==null?'—':r.score+' / '+dates.length}</strong></summary>
+      {data.practice?.[r.id]&&<PracticeDetail report={data.practice[r.id]} dates={dates} score={r.score}/>}
       {r.votes.length===0&&<p>No recorded decisions.</p>}
       {r.votes.map(v=><div className="mc-ballot" key={v.meeting}>
         <b>{dates[v.meeting-1]}{eventLabel(data,v.meeting)&&<small> · {eventLabel(data,v.meeting)}</small>}</b>
@@ -329,6 +365,8 @@ function Episode({url,scenario,teaching,progress,manage,refresh}:{url:string;sce
   },[browsing]);
   const {api}=useRuntime();
   const rules=progress?.assigned?progress.rules??defaults:{...defaults,last:scenario.meetings.length,policy:31};
+  const [syncState,setSyncState]=useState<'saving'|'saved'|'failed'|'conflict'>();
+  const retry=useRef<(()=>void)|undefined>(undefined);
   const latest=useRef({manage,refresh,rules});
   latest.current={manage,refresh,rules};
   const src=episodeUrl(scenario,rules);
@@ -339,6 +377,33 @@ function Episode({url,scenario,teaching,progress,manage,refresh}:{url:string;sce
       const child=frame.current?.contentWindow;
       if(!child||e.source!==child||e.origin!==location.origin)return;
       if(teaching&&e.data?.type==='chairman:manage'){latest.current.manage();return}
+      if(enabled&&!teaching&&e.data?.type==='chairman:practice'){
+        const {id,body}=e.data;
+        const store=async()=>{
+          if(controller.signal.aborted||frame.current?.contentWindow!==child)return;
+          setSyncState('saving');
+          retry.current=undefined;
+          try{
+            const response=await api.json<{revision:number}>(url+'/practice',{method:'PUT',body,
+              signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])});
+            if(controller.signal.aborted||frame.current?.contentWindow!==child)return;
+            setSyncState('saved');
+            child.postMessage({type:'chairman:practice-receipt',id,revision:response.revision},location.origin);
+            latest.current.refresh();
+          }catch(error){
+            if(controller.signal.aborted)return;
+            if(error instanceof ApiProblem&&error.status===409){
+              setSyncState('conflict');
+              child.postMessage({type:'chairman:practice-receipt',id,conflict:true},location.origin);
+            }else{
+              retry.current=()=>void store();
+              setSyncState('failed');
+            }
+          }
+        };
+        await store();
+        return;
+      }
       if(!enabled||e.data?.type!=='chairman:vote')return;
       const {id,vote}=e.data;
       const request=new AbortController();
@@ -363,11 +428,19 @@ function Episode({url,scenario,teaching,progress,manage,refresh}:{url:string;sce
   },[api,url,teaching,enabled,src]);
   function sync(){
     frame.current?.contentWindow?.postMessage({type:'chairman:init',teaching,enabled,
+      practiceRevision:teaching?undefined:progress?.practiceRevision,workbook:teaching?undefined:progress?.workbook,
       macroShocks:progress?.macroShocks,live:progress?.live,assigned:!!progress?.assigned,finished:!!progress?.finished,
       votes:teaching?[]:progress?.votes??[]},location.origin);
   }
   useEffect(sync,[progress,enabled,teaching]);
-  return <iframe title={scenario.title} ref={frame} src={src} onLoad={sync}/>;
+  return <>
+    {syncState&&<div role="status" className="practice-sync">
+      {syncState==='saving'?'Saving practice…':syncState==='saved'?'Practice saved':syncState==='failed'?
+        <>Practice not saved. <button onClick={()=>retry.current?.()}>Retry save</button></>:
+        <>Another tab saved different practice. <button onClick={()=>location.reload()}>Reload saved work</button></>}
+    </div>}
+    <iframe title={scenario.title} ref={frame} src={src} onLoad={sync}/>
+  </>;
 }
 
 function changeLabel(kind:ShockKind,bp:number){
