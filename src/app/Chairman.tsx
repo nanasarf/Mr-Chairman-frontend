@@ -166,6 +166,57 @@ function Entry({scenario,room,teaching,results,lessonId,handled}:{lessonId?:stri
   </article>;
 }
 
+type Grade={id:string;name:string;score?:number|null;votes:Vote[]};
+const stages=['All students','Submitted','In progress','Not started'] as const;
+function stage(row:Grade){
+  return row.score!=null?'Submitted':row.votes.length?'In progress':'Not started';
+}
+
+export function gradebook(rows:Grade[],search:string,filter:string){
+  const query=search.toLowerCase().trim();
+  const scores=rows.flatMap(r=>r.score==null?[]:[r.score]).sort((a,b)=>b-a);
+  const ranks=new Map<number,number>();
+  scores.forEach((score,i)=>{if(!ranks.has(score))ranks.set(score,i+1)});
+  const counts=new Map<string,number>();
+  for(const row of rows)counts.set(row.name,(counts.get(row.name)??0)+1);
+  return rows.map(row=>({...row,
+    name:counts.get(row.name)!>1?row.name+' · '+row.id.slice(0,6):row.name,
+    rank:row.score==null?undefined:ranks.get(row.score),status:stage(row)
+  })).filter(row=>(filter===stages[0]||filter===row.status)&&row.name.toLowerCase().includes(query));
+}
+
+function csvCell(value:string|number|undefined|null){
+  if(typeof value==='number')return String(value);
+  const text=(value??'').replace(/[\r\n\t]+/g,' ');
+  // Keep user-provided labels as text when opened in a spreadsheet.
+  const safe=/^[\s\u200B]*[=+@\-]/.test(text)?"'"+text:text;
+  return '"'+safe.replaceAll('"','""')+'"';
+}
+export function gradeCsv(rows:ReturnType<typeof gradebook>,dates:string[],className:string,title:string,status:string){
+  const header=['Class','Scenario','Assignment','Student','Progress','Meetings saved','Score','Possible','Class rank',
+    ...dates.flatMap(d=>['Rate change (bp)','Loan forecast','Buy securities','Hiring concern'].map(k=>d+' · '+k))];
+  const body=rows.map(r=>{
+    const byMeeting=new Map(r.votes.map(v=>[v.meeting,v]));
+    return [className,title,status,r.name,r.status,r.votes.length,r.score,dates.length,r.rank,
+      ...dates.flatMap((_,i)=>{
+        const v=byMeeting.get(i+1);
+        return v?[v.move,['Fall','Flat','Rise'][v.forecast],v.purchases==null?'':v.purchases?'Yes':'No',
+          i===1&&v.concern!=null?['Lower','Unchanged','Higher'][v.concern]:'']:['','','',''];
+      })];
+  });
+  return '\uFEFF'+[header,...body].map(row=>row.map(csvCell).join(',')).join('\r\n')+'\r\n';
+}
+
+function downloadGrades(csv:string,scenario:string,filtered:boolean){
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  link.download='Mr-Chairman-'+scenario+'-'+(filtered?'filtered-':'')+new Date().toISOString().slice(0,10)+'.csv';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+}
+
 function Results({room,scenario,data,status,open,refresh}:{refresh:()=>Promise<unknown>;room:Room;scenario:Scenario;data:Progress;status:string;open:(a:Action)=>void}){
   const {api}=useRuntime();
   const {user}=useAuth();
@@ -178,9 +229,15 @@ function Results({room,scenario,data,status,open,refresh}:{refresh:()=>Promise<u
   const rows=Array.from(members,([id,person])=>({id,name:studentName(person),score:data.scores?.[id],
     votes:data.votes.filter(v=>v.student===id)})).sort((a,b)=>(b.score??-1)-(a.score??-1)||b.votes.length-a.votes.length||a.name.localeCompare(b.name));
   const done=rows.filter(r=>r.score!=null);
+  const [search,setSearch]=useState('');
+  const [filter,setFilter]=useState<string>(stages[0]);
+  const visible=gradebook(rows,search,filter);
+  const filtered=!!search.trim()||filter!==stages[0];
+  const list=useRef<HTMLHeadingElement>(null);
   return <section className="mc-results" id={scenario.id}>
     <header><small>{status} · {room.name}</small><h2>{scenario.title}</h2><p>{describe(rules,scenario.meetings)}</p>
       <p>{done.length} of {rows.length} submitted</p>
+      <button className="quiet" onClick={()=>{list.current?.focus();list.current?.scrollIntoView({block:'start'})}}>Jump to students ↓</button>
       {data.instructions&&<p>{data.instructions}</p>}
       {!data.finished&&<div className="mc-actions">
         <button onClick={()=>open('edit')}>Edit assignment</button>
@@ -190,13 +247,28 @@ function Results({room,scenario,data,status,open,refresh}:{refresh:()=>Promise<u
     </header>
     {data.live&&<LiveDesk room={room} scenario={scenario} data={data} refresh={refresh}/>}
     {scenario.id==="2007"&&<ClassAnalysis data={data} names={new Map(rows.map(r=>[r.id,r.name]))}/>}
-    <h3>{data.finished?'Final rankings':'Class progress'}</h3>
+    <h3 className="grade-heading" ref={list} tabIndex={-1}>{data.finished?'Final rankings':'Class progress'}</h3>
     <p>One point per correct loan forecast. Equal scores share a rank. Only completed submissions count.</p>
     {roster.isError&&<button onClick={()=>void roster.refetch()}>Retry roster</button>}
     {roster.isSuccess&&!rows.length&&<p>No students enrolled.</p>}
-    {rows.map(r=><details key={r.id}>
-      <summary><span>{r.score==null?'—':'#'+(1+done.filter(x=>x.score!>r.score!).length)}</span>
-        <b>{r.name}</b><span>{r.votes.length===dates.length?'Submitted':r.votes.length?r.votes.length+' saved':'No votes'}</span>
+    {!!rows.length&&<>
+      <div className="grade-tools">
+        <input type="search" aria-label="Search students" placeholder="Search students" value={search} onChange={e=>setSearch(e.target.value)}/>
+        <select aria-label="Submission status" value={filter} onChange={e=>setFilter(e.target.value)}>
+          {stages.map(s=><option key={s} value={s}>{s} ({s===stages[0]?rows.length:rows.filter(r=>stage(r)===s).length})</option>)}
+        </select>
+        <button disabled={!roster.isSuccess||!visible.length}
+          onClick={()=>downloadGrades(gradeCsv(visible,dates,room.name,scenario.title,status),scenario.id,filtered)}>
+          {filtered?'Export filtered CSV':'Export class CSV'}
+        </button>
+      </div>
+      <div className="grade-count"><span role="status">{visible.length?'Showing '+visible.length+' of '+rows.length:'No matching students'}</span>
+        {filtered&&<button onClick={()=>{setSearch('');setFilter(stages[0])}}>Clear filters</button>}
+      </div>
+    </>}
+    {visible.map(r=><details key={r.id}>
+      <summary><span>{r.rank==null?'—':'#'+r.rank}</span>
+        <b>{r.name}</b><span>{r.status==='In progress'?r.votes.length+' / '+dates.length+' saved':r.status}</span>
         <strong>{r.score==null?'—':r.score+' / '+dates.length}</strong></summary>
       {r.votes.length===0&&<p>No recorded decisions.</p>}
       {r.votes.map(v=><div className="mc-ballot" key={v.meeting}>

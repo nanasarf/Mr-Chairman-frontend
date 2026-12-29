@@ -263,3 +263,12 @@ body .login-form a{color:#ffc496;text-decoration:underline}
 #main .trial-bar button{padding:9px 14px;min-height:42px}
 .trial-note{padding:10px 4%;max-height:15dvh;overflow:auto;overflow-wrap:anywhere;background:#191e28}
 @media(max-width:600px){.trial-bar strong{width:100%}.trial-bar{justify-content:space-between}}
+
+.grade-heading{scroll-margin-top:130px}
+.grade-tools{display:grid;grid-template-columns:minmax(160px,1fr) auto auto;gap:10px;margin-top:18px}
+#main .grade-tools :is(select,input,button){margin:0;min-width:0;min-height:44px;width:100%;padding:10px 14px;font-size:15px}
+.grade-count{display:flex;align-items:center;justify-content:space-between;min-height:48px;font-size:14px;color:#c3cad6}
+#main .grade-count button{background:transparent;color:#ffcc84;padding:8px}
+#main .grade-count button:hover{text-decoration:underline}
+@media(max-width:900px){.grade-tools{grid-template-columns:1fr 1fr}.grade-tools input{grid-column:1/-1}}
+@media(max-width:550px){.grade-tools{grid-template-columns:1fr}}
