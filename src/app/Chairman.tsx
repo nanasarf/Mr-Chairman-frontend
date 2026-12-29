@@ -5,12 +5,13 @@ import {useAuth,useRuntime} from './runtime';
 import {courseService} from '../features/courses/service';
 import './chairman.css';
 
+import {AssignmentRules,defaults,describe,type Rules} from './AssignmentRules';
 import {Library} from './Library';
 import {playable} from './scenarios';
 type Scenario=typeof playable[number];
 type Room={id:string;name:string};
 type Vote={student:string;meeting:number;move:number;forecast:number;concern:number|null};
-type Progress={assigned:boolean;enabled:boolean;finished:boolean;instructions:string;votes:Vote[];scores?:Record<string,number>};
+type Progress={rules?:Rules;assigned:boolean;enabled:boolean;finished:boolean;instructions:string;votes:Vote[];scores?:Record<string,number>};
 type Member={participantUserId:string;displayName?:string|null;userName:string|null};
 export function studentName(m:Member){
   const name=m.displayName?.trim()||m.userName?.trim();
@@ -81,14 +82,18 @@ function Entry({scenario,room,teaching,results}:{scenario:Scenario;room?:Room;te
     queryFn:({signal})=>api.json<Progress>(url+(teaching?'/results':'/mine'),{signal}),refetchInterval:15000});
   const data=query.isSuccess?query.data:undefined;
   const [action,setAction]=useState<Action>('assign');
+  const rules=data?.rules??defaults;
+  const [draft,setDraft]=useState(defaults);
+  const locked=!!data?.votes.length;
+  const dates=scenario.meetings.slice(rules.first-1,rules.last);
   const modal=useRef<HTMLDialogElement>(null);
   const update=useMutation({
     mutationFn:(instructions?:string)=>api.json(url+'/assignment',{method:'PUT',body:{
       enabled:action==='assign'||action==='resume'||(action==='edit'&&data?.enabled),
-      finished:action==='finish',instructions}}),
+      finished:action==='finish',instructions,rules:instructions!==undefined&&!locked?draft:undefined}}),
     onSuccess:async()=>{await query.refetch();modal.current?.close()}
   });
-  const open=(next:Action)=>{update.reset();setAction(next);modal.current?.showModal()};
+  const open=(next:Action)=>{update.reset();setDraft(rules);setAction(next);modal.current?.showModal()};
   const editing=action==='assign'||action==='edit';
   const label={assign:'Assign simulation',edit:'Save changes',pause:'Pause assignment',resume:'Resume assignment',finish:'Mark as finished'}[action];
   const status=data?.finished?'Finished':data?.enabled?'Active':data?.assigned?'Paused':'Unassigned';
@@ -99,10 +104,10 @@ function Entry({scenario,room,teaching,results}:{scenario:Scenario;room?:Room;te
       <p className="empty-book">No assignment for {scenario.title} in {room.name}. <Link to={'/instructor?view=library&room='+room.id}>Choose a scenario</Link></p>):
       <>
         {!teaching&&data&&<div className="mc-status">
-          {data.votes.length===scenario.meetings.length?'Submitted':data.enabled?data.votes.length+' / '+scenario.meetings.length+' votes saved':status}
+          {data.votes.length===dates.length?'Submitted':data.enabled?data.votes.length+' / '+dates.length+' votes saved':status}
           {data.instructions&&<span>{data.instructions}</span>}
         </div>}
-        <Episode key={status} url={url} scenario={scenario} teaching={teaching} progress={data}
+        <Episode key={status+JSON.stringify(rules)} url={url} scenario={scenario} teaching={teaching} progress={data}
           refresh={()=>void query.refetch()} manage={()=>{
             if(!room)return navigate('/instructor/classrooms');
             if(data?.assigned)return navigate('/instructor/assignments?room='+room.id+'#'+scenario.id);
@@ -111,11 +116,11 @@ function Entry({scenario,room,teaching,results}:{scenario:Scenario;room?:Room;te
       </>}
     {teaching&&room&&<dialog className="mc-modal" ref={modal} aria-label={label}>
       <form key={action+data?.instructions} onSubmit={e=>{e.preventDefault();update.mutate(editing?String(new FormData(e.currentTarget).get('note')).trim():undefined)}}>
-        <p className="eyebrow">{room.name} / {status}</p><h2>{scenario.title}</h2><p>{scenario.scope} · {scenario.meetings.length} meetings</p>
-        {editing?<label>Class instructions (optional)<textarea name="note" maxLength={240} defaultValue={data?.instructions} rows={3}/></label>:
+        <p className="eyebrow">{room.name} / {status}</p><h2>{scenario.title}</h2>
+        {editing?<><AssignmentRules value={locked?rules:draft} change={setDraft} dates={scenario.meetings} locked={locked}/><label>Class instructions (optional)<textarea name="note" maxLength={240} defaultValue={data?.instructions} rows={2}/></label></>:
           <p>{action==='finish'?'This closes voting permanently. Students can review saved decisions. Incomplete attempts stay unranked.':
             action==='pause'?'Voting stops until you resume. Saved decisions stay available.':'Students can continue from their last saved vote.'}</p>}
-        {update.isError&&<p role="alert">Change failed. Refresh and try again.</p>}
+        {update.isError&&<p role="alert">Could not save. Refresh to check for new votes or assignment changes.</p>}
         <div className="mc-actions"><button type="button" className="quiet" onClick={()=>modal.current?.close()}>Cancel</button><button disabled={update.isPending}>{label}</button></div>
       </form>
     </dialog>}
@@ -125,6 +130,8 @@ function Entry({scenario,room,teaching,results}:{scenario:Scenario;room?:Room;te
 function Results({room,scenario,data,status,open}:{room:Room;scenario:Scenario;data:Progress;status:string;open:(a:Action)=>void}){
   const {api}=useRuntime();
   const {user}=useAuth();
+  const rules=data.rules??defaults;
+  const dates=scenario.meetings.slice(rules.first-1,rules.last);
   const roster=useQuery({queryKey:['user',user!.id,'episodeRoster',room.id],
     queryFn:({signal})=>courseService(api).roster(room.id,signal),refetchInterval:15000});
   const members=new Map<string,Member>(roster.data?.map(p=>[p.participantUserId,p]));
@@ -133,11 +140,11 @@ function Results({room,scenario,data,status,open}:{room:Room;scenario:Scenario;d
     votes:data.votes.filter(v=>v.student===id)})).sort((a,b)=>(b.score??-1)-(a.score??-1)||b.votes.length-a.votes.length||a.name.localeCompare(b.name));
   const done=rows.filter(r=>r.score!=null);
   return <section className="mc-results" id={scenario.id}>
-    <header><small>{status} · {room.name}</small><h2>{scenario.title}</h2><p>{scenario.scope} · {scenario.meetings.length} meetings</p>
+    <header><small>{status} · {room.name}</small><h2>{scenario.title}</h2><p>{describe(rules,scenario.meetings)}</p>
       <p>{done.length} of {rows.length} submitted</p>
       {data.instructions&&<p>{data.instructions}</p>}
       {!data.finished&&<div className="mc-actions">
-        <button onClick={()=>open('edit')}>Edit instructions</button>
+        <button onClick={()=>open('edit')}>Edit assignment</button>
         <button className="quiet" onClick={()=>open(data.enabled?'pause':'resume')}>{data.enabled?'Pause':'Resume'}</button>
         <button className="quiet" onClick={()=>open('finish')}>Mark as finished</button>
       </div>}
@@ -148,11 +155,11 @@ function Results({room,scenario,data,status,open}:{room:Room;scenario:Scenario;d
     {roster.isSuccess&&!rows.length&&<p>No students enrolled.</p>}
     {rows.map(r=><details key={r.id}>
       <summary><span>{r.score==null?'—':'#'+(1+done.filter(x=>x.score!>r.score!).length)}</span>
-        <b>{r.name}</b><span>{r.votes.length===scenario.meetings.length?'Submitted':r.votes.length?r.votes.length+' saved':'No votes'}</span>
-        <strong>{r.score==null?'—':r.score+' / '+scenario.meetings.length}</strong></summary>
+        <b>{r.name}</b><span>{r.votes.length===dates.length?'Submitted':r.votes.length?r.votes.length+' saved':'No votes'}</span>
+        <strong>{r.score==null?'—':r.score+' / '+dates.length}</strong></summary>
       {r.votes.length===0&&<p>No recorded decisions.</p>}
       {r.votes.map(v=><div className="mc-ballot" key={v.meeting}>
-        <b>{scenario.meetings[v.meeting-1]}</b>
+        <b>{dates[v.meeting-1]}</b>
         <span>{v.move===0?'Hold':(v.move>0?'Raise ':'Cut ')+Math.abs(v.move)+' bp'}</span>
         <span>Loan forecast · {['Fall','Flat','Rise'][v.forecast]}</span>
         {v.meeting===2&&v.concern!=null&&<span>Hiring concern · {['Lower','Unchanged','Higher'][v.concern]}</span>}
@@ -171,6 +178,8 @@ function Episode({url,scenario,teaching,progress,manage,refresh}:{url:string;sce
   const {api}=useRuntime();
   const latest=useRef({manage,refresh});
   latest.current={manage,refresh};
+  const rules=progress?.rules??defaults;
+  const src=scenario.src+'?'+new URLSearchParams(Object.entries(rules).map(([k,v])=>[k,String(v)]));
   const enabled=!teaching&&!!progress?.enabled;
   useEffect(()=>{
     const controller=new AbortController();
@@ -182,7 +191,7 @@ function Episode({url,scenario,teaching,progress,manage,refresh}:{url:string;sce
       const {id,vote}=e.data;
       let ok=false;
       try{
-        await api.json(url+'/votes',{method:'POST',body:vote,signal:controller.signal});
+        await api.json(url+'/votes',{method:'POST',body:{...vote,rules},signal:controller.signal});
         ok=true;
       }catch{ /* Reload to reconcile an uncertain write. */ }
       if(controller.signal.aborted)return;
@@ -191,12 +200,12 @@ function Episode({url,scenario,teaching,progress,manage,refresh}:{url:string;sce
     }
     window.addEventListener('message',receive);
     return ()=>{window.removeEventListener('message',receive);controller.abort()};
-  },[api,url,teaching,enabled]);
+  },[api,url,teaching,enabled,rules]);
   function sync(){
     frame.current?.contentWindow?.postMessage({type:'chairman:init',teaching,enabled,
       assigned:!!progress?.assigned,finished:!!progress?.finished,
       votes:teaching?[]:progress?.votes??[]},location.origin);
   }
   useEffect(sync,[progress,enabled,teaching]);
-  return <iframe title={scenario.title} ref={frame} src={scenario.src} onLoad={sync}/>;
+  return <iframe title={scenario.title} ref={frame} src={src} onLoad={sync}/>;
 }

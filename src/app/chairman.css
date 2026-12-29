@@ -116,3 +116,13 @@ body .login-form a{color:#ffc496;text-decoration:underline}
  .chairman:not(.book) iframe{height:calc(100dvh - 162px)}
  .chairman .mc-status + iframe{height:calc(100dvh - 206px)}
 }
+
+#main .mc-modal{width:min(540px,94vw);max-height:90dvh;overflow:auto;padding:clamp(16px,3vw,30px)}
+#main .mc-modal h2{font-size:clamp(25px,3vw,36px);margin:6px 0 16px}
+.rule-editor{border:0;border-block:1px solid #4a5263;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;padding:16px 0;margin:0;min-width:0}
+.rule-editor legend{color:#ffcc77;font-weight:bold;padding:0 10px 0 0}
+.rule-editor .wide{grid-column:1/-1}
+#main .rule-editor label{display:grid;gap:6px;font-size:14px;min-width:0;margin:0}
+#main .rule-editor select{width:100%;min-width:0;margin:0;padding:10px 6px;font-size:14px}
+#main .rule-editor select:disabled{opacity:.8}
+#main .rule-hint{font-size:14px;line-height:1.45;color:#d0d4df;margin:12px 0 18px}
