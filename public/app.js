@@ -1,65 +1,74 @@
 const get=id=>document.getElementById(id),box=get('box'),inside=get('inside');
 const paths={play:'M6 4L20 12 6 20Z',pause:'M6 4h4v16H6z M14 4h4v16h-4z',arrow:'M3 12h18m-7-7 7 7-7 7',out:'M5 19 19 5M5 5h14v14',left:'M15 5l-7 7 7 7',right:'M9 5l7 7-7 7'};
 function icon(k){return '<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" fill="'+(['play','pause'].includes(k)?'currentColor':'none')+'"><path d="'+paths[k]+'"/></svg>'}
-let design=0,slide=0,moving=false,timer,choice=null,pred=null
+let choice=null,pred=null
 const reports=[
 [2,'Labor market','Hiring stalls','−4,000 jobs','The first August estimate shows a small fall in nonfarm payrolls. Unemployment holds at 4.6%. How much weight would you give one preliminary report?','BLS · September 7','https://www.bls.gov/news.release/archives/empsit_09072007.pdf'],
 [0,'Monetary policy','The rate decision','5.25% target','The federal funds target influences overnight borrowing between banks. A business loan can still be expensive when lenders worry about repayment.','Policy brief · September 18'],
 [1,'Federal Reserve','Inside the meeting','Two views, one vote','An adviser wants to ease now, before tighter credit slows hiring. Another wants to wait because inflation risks remain. Which risk matters more today?','Dramatized perspectives']]
 const predict=['Fall','Stay flat','Rise'];
-function mode(n){
-get('home').innerHTML=`${n===1?'<div class="edition">The Last Edition</div>':''}
-<section class="hero"><img class="scene" alt=""><video class="ambient" id="ambient" muted loop playsinline preload="none" src="teaser.mp4" aria-hidden="true"></video><canvas id="air" aria-hidden="true"></canvas><div><div class="tag">${['Episode 01 &nbsp; / &nbsp; Monetary policy','Special issue &nbsp; · &nbsp; 2007','Federal Reserve &nbsp; / &nbsp; Session 01'][n]}</div>
-<h1>${['Before<br>The Vote','Before the Vote','Before the Vote'][n]}</h1>
-<div class="meta">Washington, D.C. <span></span> September 18, 2007</div>
-<div class="actions"><button class="primary" id="launch" onclick="start()" disabled>Preview only ${icon('arrow')}</button><button class="ghost" onclick="trailer()">${icon('play')} Watch trailer · 0:20</button></div></div>
-<div class="reel"><button id="auto" onclick="toggle()"></button><button class="circle" aria-label="Previous scene" onclick="still(slide-1)">${icon('left')}</button><div class="strip">${[0,1,2].map(i=>'<button aria-label="Scene '+(i+1)+'" onclick="still('+i+')"></button>').join('')}</div><button class="circle" aria-label="Next scene" onclick="still(slide+1)">${icon('right')}</button></div></section>
-<section id="files" class="brief"><div class="row"><h2>${['Your briefing','From the desk','Meeting documents'][n]}</h2><small>03 files &nbsp; / &nbsp; Pre-vote</small></div><div class="cards">${reports.map(([img,k,title],i)=>`<button class="card" onclick="report(${i})"><img class="photo" src="${img}.webp" alt=""><span class="circle">${icon('out')}</span><small>${k}</small><strong>${title}</strong></button>`).join('')}</div></section>
+function mountEpisode(){
+ get('home').innerHTML=`
+<section class="episode-film" aria-label="Before the Vote">
+ <video id="ambient" muted loop playsinline preload="metadata" poster="0.webp" src="brief.mp4" aria-label="September 2007 briefing, muted"></video>
+ <div class="film-bar">
+  <div><small>Monetary policy &nbsp; / &nbsp; September 2007</small><h1>Before the Vote</h1></div>
+  <div class="film-buttons">
+   <button id="auto" class="ghost" onclick="toggle()" aria-label="Play briefing"></button>
+   <button class="ghost" onclick="trailer()">Watch briefing · 1:04</button>
+   <button class="primary" id="launch" onclick="start()" disabled>Preview only ${icon('arrow')}</button>
+  </div>
+ </div>
+</section>
+<section id="files" class="brief"><div class="row"><h2>Your briefing</h2><small>03 files &nbsp; / &nbsp; Pre-vote</small></div><div class="cards">${reports.map(([img,k,title],i)=>`<button class="card" onclick="report(${i})"><img class="photo" src="${img}.webp" alt=""><span class="circle">${icon('out')}</span><small>${k}</small><strong>${title}</strong></button>`).join('')}</div></section>
 <footer class="row">Principia College · Economics <span>Monetary policy</span></footer>`
-show([0,2,1][n]);if(n===0&&!matchMedia('(prefers-reduced-motion:reduce)').matches)toggle()
 }
-function show(i,auto=false){slide=(i+3)%3;let scene=document.querySelector('.scene');scene.src=slide+'.webp';scene.replaceWith(scene.cloneNode());document.querySelectorAll('.strip button').forEach((b,j)=>b.classList.toggle('active',slide===j));if(!auto){moving=false;sync()}}
-function still(i){
- const film=get('ambient')
- film.pause?.()
- film.hidden=true
- show(i)
+let wantsPlayback=!matchMedia('(prefers-reduced-motion:reduce)').matches
+let onScreen=typeof IntersectionObserver==='undefined'
+let playRequest=0
+function toggle(){
+ wantsPlayback=!wantsPlayback
+ sync()
 }
-function toggle(){moving=!moving;sync()}
 function sync(){
- const film=get('ambient')
- if(moving && film.play){
-   film.hidden=false
-   film.muted=true
-   film.play().catch(()=>{film.hidden=true})
- }else film.pause?.()
- document.body.classList.toggle("paused",!moving);clearInterval(timer);get('auto').innerHTML=icon(moving?'pause':'play');get('auto').ariaLabel=moving?'Pause reel':'Play reel';if(moving)timer=setInterval(()=>{if(!box.open&&!document.hidden)show(slide+1,true)},11000)}
-function panel(s,kind="film"){get("ambient").pause?.();box.className=kind;stopVideo();inside.innerHTML=s;if(!box.open)box.showModal();box.scrollTop=0;get('close').focus({preventScroll:true})}
+ const film=get('ambient'),control=get('auto')
+ const request=++playRequest
+ const active=wantsPlayback && onScreen && !document.hidden && !box.open
+ control.innerHTML=icon(active?'pause':'play')
+ control.ariaLabel=active?'Pause briefing':'Play briefing'
+ if(!active){film.pause?.();return}
+ film.muted=true
+ film.play?.().catch(()=>{
+   if(request!==playRequest)return
+   wantsPlayback=false
+   sync()
+ })
+}
+function panel(s,kind="film"){++playRequest;get("ambient").pause?.();box.className=kind;stopVideo();inside.innerHTML=s;if(!box.open)box.showModal();box.scrollTop=0;get('close').focus({preventScroll:true})}
 box.onclose=()=>{stopVideo();sync()}
 function primary(title,action){return '<button class="primary" onclick="'+action+'">'+title+icon('arrow')+'</button>'}
 function stopVideo(){get('cinema')?.pause()}
-function trailer(){watch('teaser')}
-async function watch(id){
- const short=id==='teaser'
- const label=short?'Episode trailer':'Chair’s briefing'
- panel(`<div class="screen"><div class="slate"><b>Mr. Chairman</b><span>${label} &nbsp; / &nbsp; ${short?'00:20':'01:04'}</span></div>
- <video id="cinema" playsinline controls aria-label="${label}, on-screen text with instrumental music" src="${id}.mp4" poster="${short?0:1}.webp">Use the text version below.</video>
+function trailer(){watch(false)}
+async function watch(enterMeeting){
+ const label='Chair’s briefing'
+ panel(`<div class="screen"><div class="slate"><b>Mr. Chairman</b><span>${label} &nbsp; / &nbsp; 01:04</span></div>
+ <video id="cinema" playsinline controls aria-label="${label}, on-screen text with instrumental music" src="brief.mp4" poster="0.webp">Use the text version below.</video>
  <div class="transport"><button id="reader" aria-expanded="false" aria-controls="copy">Read text</button>
- ${short?entryAction():primary('Enter the meeting','vote()')}</div>
+ ${enterMeeting?primary('Enter the meeting','vote()'):entryAction()}</div>
  <div id="copy" hidden></div></div>`)
  const player=get('cinema'),copy=get('copy'),reader=get('reader')
  player.volume=.62
  player.play().catch(()=>{})
  reader.onclick=()=>{copy.hidden=!copy.hidden;reader.textContent=copy.hidden?'Read text':'Hide text';reader.setAttribute('aria-expanded',!copy.hidden);if(!copy.hidden){player.pause();copy.scrollIntoView({block:'start'})}else player.scrollIntoView({block:'center'})}
- player.onended=()=>{if(box.open&&player.isConnected){if(!short)vote()}}
+ player.onended=()=>{if(box.open&&player.isConnected){if(enterMeeting&&allowed)vote()}}
  try {
- const scenes=await (await fetch(id+'.json')).json()
+ const scenes=await (await fetch('brief.json')).json()
  scenes.forEach((s,i)=>{
  const p=document.createElement('p')
- p.textContent=s+(!short&&i===4?' July payrolls rose by 68,000. The first August estimate was a decline of 4,000.':'')
+ p.textContent=s+(i===4?' July payrolls rose by 68,000. The first August estimate was a decline of 4,000.':'')
  copy.append(p)
  })
- if(!short){let refs=document.createElement('p')
+ {let refs=document.createElement('p')
  refs.innerHTML='<a target="_blank" rel="noopener" href="https://www.federalreserve.gov/newsevents/pressreleases/monetary20070807a.htm">Aug 7 · Fed ↗</a> &nbsp; <a target="_blank" rel="noopener" href="https://www.federalreserve.gov/newsevents/pressreleases/monetary20070817b.htm">Aug 17 · Fed ↗</a> &nbsp; <a target="_blank" rel="noopener" href="https://www.bls.gov/news.release/archives/empsit_09072007.pdf">Sep 7 · BLS ↗</a>'
  copy.append(refs)}
  }catch{copy.innerHTML='<button onclick="start()">Read the newspaper briefing</button>'}
@@ -80,31 +89,18 @@ function briefing(){
  <div class="article"><img src="2.webp" alt="Illustrated Wall Street"><section><small>The first estimate &nbsp; / &nbsp; August</small>
  <div class="figures"><div>−4,000<em>Payroll change</em></div><div>4.6%<em>Unemployment</em></div></div>
  <p>Borrowers are finding it harder to get credit. A rate cut could help, but inflation remains a risk.</p><p>Chair three meetings. The rates you set today will shape the next loan offer.</p>
- <div class="filmchoice"><button class="primary" onclick="watch('brief')">${icon('play')} Watch briefing · 1:04</button><button onclick="vote()">Enter the meeting ${icon('arrow')}</button></div></section></div>`)
+ <div class="filmchoice"><button class="primary" onclick="watch(true)">${icon('play')} Watch briefing · 1:04</button><button onclick="vote()">Enter the meeting ${icon('arrow')}</button></div></section></div>`)
 }
-mode(0)
+mountEpisode()
+sync()
+document.addEventListener?.('visibilitychange',sync)
 if(typeof IntersectionObserver!=='undefined'){
  const observer=new IntersectionObserver(([entry])=>{
-   if(!entry.isIntersecting)get('ambient').pause()
-   else if(!box.open)sync()
- })
- observer.observe(document.querySelector('.hero'))
+   onScreen=entry.isIntersecting
+   sync()
+ },{threshold:0.1})
+ observer.observe(get('ambient'))
 }
-const sky=get('air'),ctx=sky.getContext('2d')
-let t=0
-function atmosphere(){
- if(!moving||box.open||document.hidden)return
- if(sky.width!==sky.clientWidth||sky.height!==sky.clientHeight){sky.width=sky.clientWidth;sky.height=sky.clientHeight}
- const w=sky.width,h=sky.height;t+=.04;ctx.clearRect(0,0,w,h)
- const g=ctx.createRadialGradient(w*.57,h*.2,0,w*.57,h*.2,w*.35)
- g.addColorStop(0,'rgba(255,165,70,'+(.16+.08*Math.sin(t))+')');g.addColorStop(1,'transparent')
- ctx.fillStyle=g;ctx.fillRect(0,0,w,h)
- for(let i=0;i<58;i++){
- const x=(i*319+t*(4+i%7))%w,y=(h+i*37-(t*(6+i%5))%h)%h
- ctx.beginPath();ctx.arc(x,y,.5+i%4*.31,0,7);ctx.fillStyle='rgba(255,215,149,'+(.26+.23*Math.cos(i+t))+')';ctx.fill()
- }
-}
-setInterval(atmosphere,40)
 const {moves,margins,actual,dates,opening,run}=economy
 const pct=n=>(n/100).toFixed(n%1===0?2:3)+'%'
 const cash=n=>'$'+n.toLocaleString('en-US',{maximumFractionDigits:2})
