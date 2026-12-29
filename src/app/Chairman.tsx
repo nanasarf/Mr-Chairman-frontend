@@ -1,3 +1,4 @@
+import {ApiProblem} from '../lib/errors/problem';
 import {ClassAnalysis} from './ClassAnalysis';
 import {useRef,useEffect,useState} from 'react';
 import {Link,useNavigate,useSearchParams} from 'react-router-dom';
@@ -95,7 +96,9 @@ function Entry({scenario,room,teaching,results,lessonId,handled}:{lessonId?:stri
   const url='/api/v1/chairman/'+scenario.id+'/'+room?.id;
   const query=useQuery({queryKey:['user',user!.id,url,teaching],enabled:!!room,
     queryFn:({signal})=>api.json<Progress>(url+(teaching?'/results':'/mine'),{signal}),refetchInterval:q=>q.state.data?.enabled?5000:15000});
-  const data=query.isSuccess?query.data:undefined;
+  // A failed background refresh must not discard the student's in-flight decision.
+  const transient=query.isError&&(!(query.error instanceof ApiProblem)||query.error.status>=500);
+  const data=query.isSuccess||(!teaching&&transient)?query.data:undefined;
   const [action,setAction]=useState<Action>('assign');
   const rules=data?.rules??defaults;
   const [draft,setDraft]=useState(defaults);
@@ -325,9 +328,9 @@ function Episode({url,scenario,teaching,progress,manage,refresh}:{url:string;sce
     if(browsing)frame.current?.contentWindow?.postMessage({type:'chairman:pause-preview'},location.origin);
   },[browsing]);
   const {api}=useRuntime();
-  const latest=useRef({manage,refresh});
-  latest.current={manage,refresh};
   const rules=progress?.assigned?progress.rules??defaults:{...defaults,last:scenario.meetings.length,policy:31};
+  const latest=useRef({manage,refresh,rules});
+  latest.current={manage,refresh,rules};
   const src=episodeUrl(scenario,rules);
   const enabled=!teaching&&!!progress?.enabled;
   useEffect(()=>{
@@ -338,18 +341,26 @@ function Episode({url,scenario,teaching,progress,manage,refresh}:{url:string;sce
       if(teaching&&e.data?.type==='chairman:manage'){latest.current.manage();return}
       if(!enabled||e.data?.type!=='chairman:vote')return;
       const {id,vote}=e.data;
+      const request=new AbortController();
+      const cancel=()=>request.abort();
+      const timeout=window.setTimeout(cancel,15000);
+      controller.signal.addEventListener('abort',cancel);
       let ok=false;
       try{
-        await api.json(url+'/votes',{method:'POST',body:{...vote,rules},signal:controller.signal});
+        await api.json(url+'/votes',{method:'POST',body:{...vote,rules:latest.current.rules},signal:request.signal});
         ok=true;
-      }catch{ /* Reload to reconcile an uncertain write. */ }
-      if(controller.signal.aborted)return;
+      }catch{ /* Confirm against /mine. Never automatically repeat a POST. */ }
+      finally{
+        window.clearTimeout(timeout);
+        controller.signal.removeEventListener('abort',cancel);
+      }
+      if(controller.signal.aborted||frame.current?.contentWindow!==child)return;
       child.postMessage({type:'chairman:receipt',id,ok},location.origin);
       latest.current.refresh();
     }
     window.addEventListener('message',receive);
     return ()=>{window.removeEventListener('message',receive);controller.abort()};
-  },[api,url,teaching,enabled,rules]);
+  },[api,url,teaching,enabled,src]);
   function sync(){
     frame.current?.contentWindow?.postMessage({type:'chairman:init',teaching,enabled,
       macroShocks:progress?.macroShocks,live:progress?.live,assigned:!!progress?.assigned,finished:!!progress?.finished,
