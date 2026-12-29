@@ -229,3 +229,19 @@ body .login-form a{color:#ffc496;text-decoration:underline}
  .learning-record .learning-row>div:nth-child(2){flex-basis:100%}
  .learning-record :is(th,td){font-size:.79rem}
 }
+
+#main .analysis .discuss-start{margin-top:16px}
+#main dialog.discussion[open]{position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;box-sizing:border-box;padding:clamp(16px,4vw,60px);border:0;background:#0c1017;color:#fff;overflow:auto;overscroll-behavior:contain}
+.discussion::backdrop{background:#0c1017}
+.discussion>div{margin:auto;max-width:960px}
+.discussion header,.discussion footer{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:0 0 5vh;justify-content:space-between}
+#main .discussion footer{margin:28px 0 12px;justify-content:flex-start}
+#main .discussion h2{font:700 clamp(1.8rem,4vw,3.75rem)/1.1 system-ui;margin:12px 0 20px;color:#fff}
+#main .discussion h3{font-size:clamp(1.15rem,2.2vw,2rem)}
+#main .discussion p{font-size:clamp(.95rem,1.4vw,1.2rem)}
+.discussion-votes{display:grid;grid-template-columns:repeat(3,1fr);gap:4%;margin:32px 0;font-size:clamp(1rem,2vw,1.45rem)}
+.discussion-votes strong{display:block;font-size:clamp(2rem,5vw,4rem);color:#ffca78}
+.discussion-votes span{display:block;background:#ffca78;height:6px}
+#main .discussion-answer h3,.discussion-answer b{color:#72dacf}
+#main .discussion header label{width:auto;min-width:0}
+#main .discussion header select{max-width:100%}

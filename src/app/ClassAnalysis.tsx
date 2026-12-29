@@ -1,7 +1,8 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useState,useRef} from 'react';
 import type {Progress} from './Chairman';
 
-type Meeting={date:string;fed:number;count:number;cut:number;hold:number;raise:number;buys:number|null;hits:number;target:number};
+type LoanCase={move:number;policy:number;margin:number;outcome:number;forecasts:number[];misses:number;count:number};
+type Meeting={cases:LoanCase[];date:string;fed:number;count:number;cut:number;hold:number;raise:number;buys:number|null;hits:number;target:number};
 type Quarter={label:string;actual:number[];imposed:number[];metrics:{mean:number;low:number;high:number;policy:number}[]};
 type Student={id:string;values:number[][]};
 type Report={meetings:Meeting[];quarters:Quarter[];students:Student[];score:number|null;skipped:number};
@@ -40,6 +41,7 @@ export function ClassAnalysis({data,names}:{data:Progress;names:Names}){
       <span>{report.students.length} completed{report.score!==null&&<> · Mean score <b>{report.score.toFixed(1)} / {report.meetings.length}</b></>}</span>
     </div>
     {!!report.skipped&&<p role="alert">{report.skipped} runs could not be verified for comparison.</p>}
+    <Discussion meetings={report.meetings}/>
     <MeetingSummary meetings={report.meetings}/>
     {report.students.length?<Comparison report={report} names={names}/>:<p>Economic comparisons appear after the first completed submission.</p>}
   </section>;
@@ -120,4 +122,59 @@ function Trend({quarters,index,q,student}:{quarters:Quarter[];index:number;q:num
     <text x="104" y="198">{quarters[0].label}</text>
     <text x="708" y="198" textAnchor="end">{quarters.at(-1)!.label}</text>
   </svg>;
+}
+
+const change=(n:number)=>(n>0?'+':n<0?'−':'')+Math.abs(n)+' bp';
+const movements=['Fell','Stayed flat','Rose'];
+function Discussion({meetings}:{meetings:Meeting[]}){
+  const dialog=useRef<HTMLDialogElement>(null);
+  // Keep the projected case stable when live polling brings in another vote.
+  const [snapshot,freeze]=useState<Meeting[]>([]);
+  const [round,select]=useState(0);
+  const [index,seek]=useState(0);
+  const [visible,reveal]=useState(false);
+  const ranked=meetings.filter(m=>m.count).sort((a,b)=>(b.count-b.hits)-(a.count-a.hits));
+  if(!ranked.length&&!snapshot.length)return null;
+  const meeting=snapshot[round],sample=meeting?.cases[index];
+  function start(){
+    freeze(ranked);select(0);seek(0);reveal(false);
+    dialog.current?.showModal();
+  }
+  function jump(i:number){seek(i);reveal(false)}
+  return <>
+    <button className="quiet discuss-start" disabled={!ranked.length} onClick={start}>Start class discussion</button>
+    <dialog ref={dialog} className="discussion" aria-label="Class discussion" onClose={()=>freeze([])}>
+      {sample&&<div>
+        <header>
+          <label>Meeting · most missed first
+            <select value={round} onChange={e=>{select(+e.target.value);jump(0)}}>
+              {snapshot.map((m,i)=><option key={m.date} value={i}>{m.date} · {m.count-m.hits} of {m.count} missed</option>)}
+            </select>
+          </label>
+          <button className="quiet" onClick={()=>dialog.current?.close()}>Close</button>
+        </header>
+        <small>Case {index+1} of {meeting.cases.length} · {sample.count} {sample.count===1?'vote':'votes'}</small>
+        <h2>{sample.move===0?'The policy rate held steady.':'The policy rate '+(sample.move<0?'fell ':'rose ')+Math.abs(sample.move)+' bp.'}</h2>
+        <h3>What happened to the printer’s loan rate?</h3>
+        <div className="discussion-votes">
+          {['Fall','Flat','Rise'].map((label,i)=><div key={label}>
+            {label}<strong>{sample.forecasts[i]}</strong>
+            <span style={{width:100*sample.forecasts[i]/sample.count+'%'}}/>
+          </div>)}
+        </div>
+        <div aria-live="polite">
+          {visible?<div className="discussion-answer">
+            <h3>{movements[sample.outcome]} · {change(sample.policy+sample.margin)}</h3>
+            <p>Policy contribution <b>{change(sample.policy)}</b> · Bank margin <b>{change(sample.margin)}</b></p>
+            <p>The bank averages the current and previous policy rates, then adds its margin. The margin includes any credit shock and purchase support.</p>
+          </div>:<p>What could make the bank’s quote move differently from the policy rate?</p>}
+        </div>
+        <footer>
+          <button onClick={()=>reveal(!visible)}>{visible?'Hide outcome':'Reveal outcome'}</button>
+          {meeting.cases.length>1&&<button className="quiet" onClick={()=>jump((index+1)%meeting.cases.length)}>Next case →</button>}
+        </footer>
+        <p>Saved votes at opening · Includes unfinished runs · 100 bp = 1 percentage point</p>
+      </div>}
+    </dialog>
+  </>;
 }
