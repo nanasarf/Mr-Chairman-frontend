@@ -264,6 +264,21 @@ window.addEventListener('message', event=>{
      page('Saved decisions','<h2>Unable to load your votes</h2><button onclick="window.parent.location.reload()">Reload</button>')
      return
    }
+   if(pending&&votes.length>=pending.vote.meeting){
+     // A read can beat the receipt, or another tab may have saved a different vote.
+     const attempted=pending.vote
+     const saved=votes[attempted.meeting-1]
+     pending=null
+     if(votes.length===attempted.meeting&&allowed&&
+        ['move','forecast','concern','purchases'].every(key=>(saved[key]??null)===(attempted[key]??null))){
+       accept(saved)
+       return
+     }
+   }
+   if(pending?.failed&&changedTerms(pending.vote)){
+     pending=null
+     if(allowed)vote()
+   }
    if(!pending&&!archive.length&&votes.length>(active?.votes.length||0)){
      active={votes,stage:rounds[votes.length-1].after||'effect',view:votes.at(-1).concern}
      if(votes.length===rounds.length){archive=[active];active=null}
@@ -272,22 +287,42 @@ window.addEventListener('message', event=>{
    save()
  }
  if(msg?.type==='chairman:receipt'&&pending&&msg.id===pending.id){
-   const {vote}=pending
-   pending=null
+   const ballot=pending.vote
    if(!msg.ok){
-     page('Vote unconfirmed','<h2>Check your classroom</h2><p>Reload to check the saved ballot before trying again.</p><button onclick="window.parent.location.reload()">Reload</button>')
+     pending.failed=true
+     if(changedTerms(ballot)){pending=null;if(allowed)vote();return}
+     showUnconfirmed()
      return
    }
-   accept(vote)
+   pending=null
+   accept(ballot)
  }
 })
+function changedTerms(ballot){
+ const round=rounds[ballot.meeting-1]
+ return round.liveBp!==ballot.liveBp||round.macroShock?.kind!==ballot.macroShock?.kind||
+   round.macroShock?.bp!==ballot.macroShock?.bp
+}
+function showUnconfirmed(){
+ const ballot=pending.vote
+ page(dates[ballot.meeting-1],`<h2>Checking your vote</h2>
+ <p>${stepName(ballot.move)} · Loan forecast · ${predict[ballot.forecast]}${ballot.purchases==null?'':ballot.purchases?' · Buy securities':' · No purchases'}</p>
+ <p role="status">Waiting for confirmation. You can retry this same vote when connected.</p>
+ ${primary('Retry same vote','retryVote()')}`)
+}
+function retryVote(){
+ if(!allowed||!pending?.failed)return
+ const ballot=pending.vote
+ if(changedTerms(ballot)){pending=null;vote();return}
+ sendVote(ballot)
+}
 function start(){
  if(teaching){
    if(box.open)box.close()
    window.parent.postMessage({type:'chairman:manage'},location.origin)
    return
  }
- if(pending)return
+ if(pending){if(pending.failed)showUnconfirmed();return}
  if(!active&&archive.length)return review(0)
  if(active?.votes.length===rounds.length)return finishRun()
  if(!allowed){
@@ -303,6 +338,7 @@ function options(j,items){
  return '<div class="options" data-group="'+j+'">'+items.map((s,i)=>`<button aria-pressed="false" onclick="pick(${j},${i})"><span>${s}</span></button>`).join('')+'</div>'
 }
 function pick(j,i){
+ if(pending)return
  if(j===2)revision=i
  else if(j===3)purchases=!!i
  else if(j===0)choice=i
@@ -360,10 +396,17 @@ function castVote(){
  if(!allowed||pending)return
  const vote={meeting:active.votes.length+1,liveBp:rounds[active.votes.length].liveBp,macroShock:rounds[active.votes.length].macroShock,move:available[choice],purchases,forecast:pred,concern:active.view}
  if(archive.length)return accept(vote)
+ sendVote(vote)
+}
+function sendVote(vote){
  const id=crypto.randomUUID()
  pending={id,vote}
+ if(!get('cast')){
+   page(dates[vote.meeting-1],'<h2 role="status">Saving your vote…</h2>')
+ }else{
  get('cast').disabled=true
  get('cast').textContent='Saving…'
+ }
  window.parent.postMessage({type:'chairman:vote',id,vote},location.origin)
 }
 function accept(vote){
