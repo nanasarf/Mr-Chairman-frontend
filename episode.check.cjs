@@ -339,3 +339,27 @@ assert.equal(discussion.meetings[1].cases[0].misses,2)
 assert.equal(discussion.meetings[2].cases.length,0)
 assert.equal(analyze({...inputs,scores:{a:-1,b:inputs.scores.b}}).meetings[0].count,2)
 console.log('Discussion grouping, delayed transmission and score mismatch checks passed')
+
+const makeBrief=evaluate('openingBrief')
+const formatTarget=evaluate('rate'),formatQuote=evaluate('pct')
+let windowsChecked=0
+for(let first=1;first<=14;first++)for(let last=first;last<=14;last++){
+ const lesson=configure({first,last,policy:31})
+ const brief=makeBrief(lesson)
+ windowsChecked++
+ if(first===1){assert.equal(brief,null);continue}
+ assert.equal(brief.lines.length,16)
+ assert.equal(brief.files.length,3)
+ assert.ok(brief.lines.every(line=>typeof line==='string'&&line.length>0&&line.length<=82))
+ assert.ok(brief.lines[4].includes(lesson.dates[0]))
+ assert.ok(brief.lines[5].includes(formatTarget(lesson.opening.target)))
+ assert.ok(brief.lines[8].includes(formatQuote(lesson.opening.loan)))
+ assert.equal(brief.previous,full.dates[first-2])
+ assert.ok(brief.source.endsWith(full.rounds[first-2].source+'.htm'))
+ assert.equal(brief.files[0][2],lesson.rounds[0].title)
+ assert.equal(brief.lines.join(' ').includes('securities'),first>=12)
+ assert.doesNotMatch(JSON.stringify(brief),/undefined|NaN|5\.25% target/)
+ const revised=configure({first,last,policy:31,shockMeeting:first,shockBp:50})
+ assert.deepEqual(makeBrief(revised),brief)
+}
+console.log(windowsChecked,'briefing windows passed')
