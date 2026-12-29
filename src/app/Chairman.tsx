@@ -5,8 +5,9 @@ import {useAuth,useRuntime} from './runtime';
 import {courseService} from '../features/courses/service';
 import './chairman.css';
 
-const catalog=[{id:'2007',title:'Before the Vote',src:'/before-the-vote.html',meetings:['Sep 18','Oct 31','Dec 11']}];
-type Scenario=typeof catalog[number];
+import {Library} from './Library';
+import {playable} from './scenarios';
+type Scenario=typeof playable[number];
 type Room={id:string;name:string};
 type Vote={student:string;meeting:number;move:number;forecast:number;concern:number|null};
 type Progress={assigned:boolean;enabled:boolean;finished:boolean;instructions:string;votes:Vote[];scores?:Record<string,number>};
@@ -36,6 +37,14 @@ export function Chairman({teaching=false,results=false}:{teaching?:boolean;resul
   const {api}=useRuntime();
   const {user}=useAuth();
   const [params,setParams]=useSearchParams();
+  const browsing=!results && params.get('view')==='library';
+  const current=playable.find(s=>s.id===params.get('scenario'))??playable[0];
+  function change(key:string,value:string){
+    const next=new URLSearchParams(params);
+    next.set(key,value);
+    if(key==='scenario')next.delete('view');
+    setParams(next);
+  }
   const path=teaching?'teaching':'learning';
   const rooms=useQuery({queryKey:['user',user!.id,'rooms',path],
     queryFn:({signal})=>api.json<Room[]>('/api/v1/chairman/2007/'+path,{signal}),refetchInterval:30000});
@@ -43,16 +52,22 @@ export function Chairman({teaching=false,results=false}:{teaching?:boolean;resul
   return <section className={'chairman'+(results?' book':'')}>
     {results&&<header><p className="eyebrow">Professor / Gradebook</p><h1>Assignments</h1></header>}
     <div className="controls">
-      {room&&<label>Class <select aria-label="Classroom" value={room.id} onChange={e=>setParams({room:e.target.value})}>
+      {!results&&<button className="browse" onClick={()=>browsing?change('scenario',current.id):change('view','library')}>
+        {browsing?'← Back to trailer':'Browse scenarios'}
+      </button>}
+      {room&&<label>Class <select aria-label="Classroom" value={room.id} onChange={e=>change('room',e.target.value)}>
         {rooms.data?.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}
       </select></label>}
       {!teaching&&<><Link to="/student/join">Join a class</Link><Profile/></>}
       {teaching&&!room&&<Link to="/instructor/classrooms">Manage classes</Link>}
       {rooms.isError&&<button onClick={()=>void rooms.refetch()}>Retry classes</button>}
-      {results&&<Link to={'/instructor?room='+(room?.id??'')}>Browse episodes ↗</Link>}
+      {results&&<Link to={'/instructor?view=library&room='+(room?.id??'')}>Browse scenarios ↗</Link>}
     </div>
-    {catalog.map(s=><Entry key={[user!.id,path,room?.id,s.id,results].join('/')}
+    {browsing&&<Library select={id=>change('scenario',id)}/>}
+    <div hidden={browsing}>
+    {(results?playable:[current]).map(s=><Entry key={[user!.id,path,room?.id,s.id,results].join('/')}
       scenario={s} room={room} teaching={teaching} results={results}/>)}
+    </div>
   </section>;
 }
 
@@ -75,13 +90,13 @@ function Entry({scenario,room,teaching,results}:{scenario:Scenario;room?:Room;te
   });
   const open=(next:Action)=>{update.reset();setAction(next);modal.current?.showModal()};
   const editing=action==='assign'||action==='edit';
-  const label={assign:'Assign episode',edit:'Save changes',pause:'Pause assignment',resume:'Resume assignment',finish:'Mark as finished'}[action];
+  const label={assign:'Assign simulation',edit:'Save changes',pause:'Pause assignment',resume:'Resume assignment',finish:'Mark as finished'}[action];
   const status=data?.finished?'Finished':data?.enabled?'Active':data?.assigned?'Paused':'Unassigned';
   return <article className="mc-entry">
     {query.isError&&<button onClick={()=>void query.refetch()}>Retry assignment</button>}
     {results?data&&room&&(data.assigned?
       <Results scenario={scenario} room={room} data={data} status={status} open={open}/>:
-      <p className="empty-book">No assignment for {scenario.title} in {room.name}. <Link to={'/instructor?room='+room.id}>Choose an episode</Link></p>):
+      <p className="empty-book">No assignment for {scenario.title} in {room.name}. <Link to={'/instructor?view=library&room='+room.id}>Choose a scenario</Link></p>):
       <>
         {!teaching&&data&&<div className="mc-status">
           {data.votes.length===scenario.meetings.length?'Submitted':data.enabled?data.votes.length+' / '+scenario.meetings.length+' votes saved':status}
@@ -96,7 +111,7 @@ function Entry({scenario,room,teaching,results}:{scenario:Scenario;room?:Room;te
       </>}
     {teaching&&room&&<dialog className="mc-modal" ref={modal} aria-label={label}>
       <form key={action+data?.instructions} onSubmit={e=>{e.preventDefault();update.mutate(editing?String(new FormData(e.currentTarget).get('note')).trim():undefined)}}>
-        <p className="eyebrow">{room.name} / {status}</p><h2>{scenario.title}</h2>
+        <p className="eyebrow">{room.name} / {status}</p><h2>{scenario.title}</h2><p>{scenario.scope} · {scenario.meetings.length} meetings</p>
         {editing?<label>Class instructions (optional)<textarea name="note" maxLength={240} defaultValue={data?.instructions} rows={3}/></label>:
           <p>{action==='finish'?'This closes voting permanently. Students can review saved decisions. Incomplete attempts stay unranked.':
             action==='pause'?'Voting stops until you resume. Saved decisions stay available.':'Students can continue from their last saved vote.'}</p>}
@@ -118,7 +133,7 @@ function Results({room,scenario,data,status,open}:{room:Room;scenario:Scenario;d
     votes:data.votes.filter(v=>v.student===id)})).sort((a,b)=>(b.score??-1)-(a.score??-1)||b.votes.length-a.votes.length||a.name.localeCompare(b.name));
   const done=rows.filter(r=>r.score!=null);
   return <section className="mc-results" id={scenario.id}>
-    <header><small>{status} · {room.name}</small><h2>{scenario.title}</h2>
+    <header><small>{status} · {room.name}</small><h2>{scenario.title}</h2><p>{scenario.scope} · {scenario.meetings.length} meetings</p>
       <p>{done.length} of {rows.length} submitted</p>
       {data.instructions&&<p>{data.instructions}</p>}
       {!data.finished&&<div className="mc-actions">
@@ -148,6 +163,11 @@ function Results({room,scenario,data,status,open}:{room:Room;scenario:Scenario;d
 
 function Episode({url,scenario,teaching,progress,manage,refresh}:{url:string;scenario:Scenario;teaching:boolean;progress?:Progress;manage:()=>void;refresh:()=>void}) {
   const frame=useRef<HTMLIFrameElement>(null);
+  const [params]=useSearchParams();
+  const browsing=params.get('view')==='library';
+  useEffect(()=>{
+    if(browsing)frame.current?.contentWindow?.postMessage({type:'chairman:pause-preview'},location.origin);
+  },[browsing]);
   const {api}=useRuntime();
   const latest=useRef({manage,refresh});
   latest.current={manage,refresh};

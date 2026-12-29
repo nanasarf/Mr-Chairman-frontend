@@ -100,13 +100,13 @@ export function Shell() {
   const navItems = useMemo(() => {
     if (workspace === "Student") {
       return [
-        { to: "/student", label: "Episodes", end: true },
+        { to: "/student", label: "Scenarios", end: true },
         { to: "/student/classrooms", label: "Classrooms" },
       ];
     }
 
     return [
-      { to: "/instructor", label: "Episodes", end: true },
+      { to: "/instructor", label: "Scenarios", end: true },
       { to: "/instructor/assignments", label: "Assignments" },
       { to: "/instructor/classrooms", label: "Classrooms" },
     ];
