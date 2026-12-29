@@ -31,14 +31,14 @@ function mount(path:string, role='Student', assigned=false){
 it('keeps student previews available while blocking unassigned writes',async()=>{
   const calls=mount('/student');
   await screen.findByText('Unassigned');
-  const child=(screen.getByTitle('Before the Vote') as HTMLIFrameElement).contentWindow;
+  const child=(screen.getByTitle('The Financial Crisis') as HTMLIFrameElement).contentWindow;
   window.dispatchEvent(new MessageEvent('message',{origin:location.origin,source:child,data:{type:'chairman:vote'}}));
   expect(calls.some(p=>p.endsWith('/votes')||p.endsWith('/teaching'))).toBe(false);
 });
 it('uses only the assigned frame and the selected classroom for a ballot',async()=>{
   const calls=mount('/student','Student',true);
   await screen.findByText('0 / 3 votes saved');
-  const child=(screen.getByTitle('Before the Vote') as HTMLIFrameElement).contentWindow;
+  const child=(screen.getByTitle('The Financial Crisis') as HTMLIFrameElement).contentWindow;
   const send=(origin:string)=>window.dispatchEvent(new MessageEvent('message',{source:child,origin,data:{type:'chairman:vote',id:'one',vote:{meeting:1,move:0,forecast:1,concern:null}}}));
   send('https://other.invalid');
   send(location.origin);
@@ -53,11 +53,11 @@ it('assigns through the correct episode frame and keeps professors in preview',a
   const calls=mount('/instructor','Instructor');
   await screen.findByText('Economics');
   await waitFor(()=>expect(calls.some(p=>p.endsWith('/results'))).toBe(true));
-  const child=(screen.getByTitle('Before the Vote') as HTMLIFrameElement).contentWindow;
+  const child=(screen.getByTitle('The Financial Crisis') as HTMLIFrameElement).contentWindow;
   const send=(type:string)=>window.dispatchEvent(new MessageEvent('message',{origin:location.origin,source:child,data:{type}}));
   send('chairman:vote');
   await waitFor(()=>{send('chairman:manage');expect(screen.getByRole('dialog')).toBeVisible()});
-  fireEvent.click(screen.getByText('Assign episode'));
+  fireEvent.click(screen.getByText('Assign simulation'));
   await waitFor(()=>expect(calls).toContain('/api/v1/chairman/2007/room/assignment'));
   expect(calls.some(p=>p.endsWith('/votes'))).toBe(false);
 });
@@ -81,4 +81,23 @@ it.each(['/simulation/123','/student/sessions/123/world','/instructor/scenarios'
   const calls=mount(path);
   await screen.findByText('Page not found');
   expect(calls.filter(p=>!p.includes('/auth/'))).toEqual([]);
+});
+
+it('filters by concept and overlapping years without launching planned simulations',async()=>{
+  const calls=mount('/student?view=library');
+  await screen.findByText('Unassigned');
+  const search=screen.getByRole('searchbox');
+  fireEvent.change(search,{target:{value:'1974'}});
+  expect(screen.getByText('Stagflation')).toBeVisible();
+  expect(screen.getByText('Global Oil Crisis')).toBeVisible();
+  fireEvent.change(screen.getByLabelText('Concept'),{target:{value:'International Trade'}});
+  expect(screen.queryByText('Stagflation')).toBeNull();
+  expect(screen.getByText('Global Oil Crisis')).toBeVisible();
+  fireEvent.click(screen.getByLabelText('Released only'));
+  expect(screen.getByText('No matches')).toBeVisible();
+  fireEvent.click(screen.getByText('Reset filters'));
+  fireEvent.change(search,{target:{value:'housing 2008'}});
+  fireEvent.click(screen.getByText('View scenario →'));
+  expect(screen.getByTitle('The Financial Crisis')).toBeVisible();
+  expect(calls.some(p=>p.includes('/oil/')||p.includes('/stagflation/'))).toBe(false);
 });
