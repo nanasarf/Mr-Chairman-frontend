@@ -186,3 +186,11 @@ summary{cursor:pointer;font-weight:700;padding:12px 0}.print details{border-top:
 .print .stress-panel .primary{background:#ffcf73;color:#151410}
 .print .stress-panel details{border-color:#fff5;color:inherit}
 .bank-result{border-left:3px solid #eda543;padding-left:14px}
+
+#coach{padding:18px clamp(16px,3vw,30px);margin:20px 0 28px;background:#e3e7db;color:#142c29;border-left:4px solid #206157}
+#coach small{color:#225449}
+#coach h3{font:clamp(28px,4vw,38px)/1 Head;margin:10px 0}
+#coach p{max-width:75ch;font:16px/1.45 Inter;margin:8px 0}
+#coach .primary{margin-top:10px;background:#154840;color:white;white-space:normal;max-width:100%;font-size:15px}
+#coach .primary:hover{background:#0b312b}
+.meeting .replay-hint{border-color:#89d9bf;background:#0b312b;margin-bottom:12px}

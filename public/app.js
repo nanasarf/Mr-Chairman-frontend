@@ -486,6 +486,7 @@ function vote(){
  purchases=null
  available=moves.filter(m=>prev.target+m>=25)
  page((active.stress?'Stress test · ':'')+'Meeting '+(n+1)+' / '+rounds.length,`<div class="cabinet"><div class="desk">${trail(n)}<h2>${title}</h2>
+ ${active.focus?.n===n?`<aside class="bulletin replay-hint"><small>Practice · ${active.focus.title}</small><br>${active.focus.hint}</aside>`:''}
  ${eventNotice(event)}${bulletin(next.macroShock)}<p>${scene}</p>
  ${next.shock?`<p><b role="alert">${next.liveBp?'Live credit update · Review your vote':'Credit shock'}</b> · The bank’s margin is ${Math.abs(next.shock)} bp ${next.shock>0?'above':'below'} baseline for this meeting only. The quote includes it.</p>`:''}<small>Federal funds target · ${rate(prev.target)}</small>
  ${options(0,available.map(m=>stepName(m)+'<br>'+rate(prev.target+m)))}
@@ -746,13 +747,87 @@ function answerLearning(k,i,j){
  a.answers.push(j)
  const panel=get('learning')
  panel.innerHTML='<p><strong>'+(j===c.slot?'Correct · +'+c.weight:'Answer · '+c.options[c.slot])+'</strong> '+c.why+'</p>'+learningPanel(k,rows)
+ get('coach').innerHTML=coaching(k,rows)
  panel.focus()
+}
+
+// One recommendation per run. Count observable misses, never infer intent
+// from a policy vote, and exclude copied meetings and unanswered prompts.
+function nextFocus(a,rows){
+ const from=a.from??0,misses=new Map()
+ function miss(key,detail){
+   const previous=misses.get(key)
+   misses.set(key,{...detail,count:(previous?.count??0)+1})
+ }
+ for(let n=from;n<rows.length;n++){
+   const r=rows[n],p=r.previous
+   if(r.forecast!==r.outcome){
+     const margin=r.margin-p.margin,lag=(p.move??0)/2
+     const driver=Math.abs(margin)>=Math.max(Math.abs(lag),Math.abs(r.move/2))&&margin?'margin':
+       lag&&Math.abs(lag)>=Math.abs(r.move/2)?'lag':'rate'
+     const [title,hint]={
+       margin:['Bank margins','Compare the bank’s margin with the last one before you forecast the loan.'],
+       lag:['Delayed rate changes','Carry half the previous rate move into the next quote.'],
+       rate:['Rate transmission','Combine half of each rate move with the change in the bank’s margin.']
+     }[driver]
+     miss(driver,{n,title,hint,metric:'loan',evidence:'You chose “'+predict[r.forecast]+'.” The quote went from '+pct(p.loan)+' to '+pct(r.loan)+'. '+quoteReason(r)})
+   }
+   const answers=a.pulses?.[n]?.answers
+   if(!answers)continue
+   const horizon=1+n%2
+   projection(r,horizon).forEach(({direction},i)=>{
+     if(answers[i]===direction)return
+     const hint=['Compare the combined effect of the rate and purchases with the prior policy.',
+       'Check the horizon. Prices respond to earlier output changes.',
+       'Check the horizon. Hiring follows output, and unemployment moves the opposite way.'][i]
+     miss('macro'+i,{n,metric:i,title:indicators[i],hint,
+       evidence:'At '+(horizon===1?'one quarter':'two quarters')+', you chose “'+directionsMacro[answers[i]]+'.” The model showed “'+directionsMacro[direction]+'” relative to keeping the previous policy.'})
+   })
+ }
+ const recurring=[...misses.values()].sort((a,b)=>b.count-a.count||b.n-a.n)[0]
+ if(recurring?.count>1)return recurring
+ if(a.answers?.length){
+   const {index:n,cards}=learningCase(rows,from,a.learningSeed)
+   const i=a.answers.findIndex((answer,i)=>answer!==cards[i].slot)
+   if(i>=0)return {n,title:cards[i].skill,evidence:cards[i].why,hint:[
+     'Trace how the bank turns your policy into a loan quote.',
+     'Compare the saver’s income with the printer’s costs.',
+     'Check how much room the shop has in its $7,000 budget.',
+     'Separate the effect of rate changes from the bank’s margin.'
+   ][i]}
+ }
+ if(recurring)return recurring
+ const n=rows.length-1,r=rows[n],goal=a.reasons?.[n]?.goal
+ return {n,title:'Explore a trade-off',evidence:rows.length-from===1?'Your loan forecast matched the quote.':'Your loan forecasts matched all '+(rows.length-from)+' quotes in this run.',
+   hint:goal!=null?'You chose “'+policyGoals[goal].goal+'.” Try a different priority and compare the risks.':
+     r.purchases!=null?'Keep the rate fixed and switch purchases. Compare the loan quote with savings income.':
+     'Choose a priority and a competing risk. Compare the shop’s borrowing costs with the saver’s income.'}
+}
+function coaching(k,rows){
+ const a=archive[k],f=nextFocus(a,rows)
+ const retry=allowed&&!active&&!teaching?primary('Replay from '+dates[f.n],'guidedReplay('+k+')'):''
+ let progress=''
+ if(a.focus?.metric!=null){
+   const {n,metric,title}=a.focus,r=rows[n],answer=a.pulses?.[n]?.answers?.[metric]
+   const result=metric==='loan'?r.forecast===r.outcome:
+     answer==null?null:answer===projection(r,1+n%2)[metric].direction
+   if(result!==null)progress='<p><b>'+title+' · '+dates[n]+'</b> · '+(result?'Your forecast matched on replay.':'Your replay forecast still differs from the model.')+'</p>'
+ }
+ return progress+'<small>Next focus · '+dates[f.n]+(f.count>1?' · '+f.count+' misses':'')+'</small>'+
+   '<h3>'+f.title+'</h3><p>'+f.evidence+'</p><p><b>Try this</b> · '+f.hint+'</p>'+retry
+}
+function guidedReplay(k){
+ const a=archive[k]
+ if(!allowed||teaching||pending||active||!a)return
+ const focus=nextFocus(a,attemptRows(a))
+ branch(k,focus.n,focus)
 }
 
 function review(k){
  const a=archive[k],{history:rows,state:last}=attemptModel(a).replay(a.votes)
  page(k?'Practice '+k:'Class submission',`<div class="dateline">${dates.at(-1)} · Classroom scenario</div>
  <h2 class="headline">${last.affordable?'New press gets the green light':'Printer puts expansion on hold'}</h2>
+ <section id="coach" aria-label="Personalized feedback">${coaching(k,rows)}</section>
  ${forecastReview(k,rows)}
  ${stressPanel(k,rows)}
  <section id="learning" tabindex="-1" aria-label="Practice debrief" aria-live="polite">${learningPanel(k,rows)}</section>
@@ -772,9 +847,9 @@ function review(k){
  <a href="https://www.federalreservehistory.org/essays/great-recession-of-200709" target="_blank" rel="noopener">Crisis timeline ↗</a> &nbsp; <a href="${bls}" target="_blank" rel="noopener">Payroll revision ↗</a> &nbsp; ${rounds.map((r,i)=>`<a target="_blank" rel="noopener" href="https://www.federalreserve.gov/newsevents/pressreleases/monetary${r.source}.htm">${dates[i]} ↗</a>`).join(' &nbsp; ')}</details>
  <div class="actions">${allowed&&active?primary('Continue practice','start()'):''}<button onclick="journal()">My decisions</button><button onclick="box.close()">Finish</button></div>`)
 }
-function branch(k,index=rounds.length>1?1:0){
+function branch(k,index=rounds.length>1?1:0,focus=null){
  if(active||!allowed||!archive[k]||!Number.isInteger(index)||!rounds[index])return
- active={stage:'meeting',from:index,stress:!!archive[k].stress,votes:attemptModel(archive[k]).branch(archive[k].votes,rounds[index].id),view:index?archive[k].view:null};vote()
+ active={stage:'meeting',from:index,focus,stress:!!archive[k].stress,votes:attemptModel(archive[k]).branch(archive[k].votes,rounds[index].id),view:index?archive[k].view:null};vote()
 }
 function journal(){
  if(!allowed)return start()
