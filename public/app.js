@@ -291,6 +291,7 @@ function effect(){
  <p>${comparison}</p>
  ${r.purchases==null?'':`<p>${r.purchases?'Your purchases lower':'Purchases would have lowered'} annual interest by $250 in this model.</p>`}
  <p>${n===rounds.length-1?(r.affordable?'The printer orders the press.':'The printer postpones the purchase.'):(r.affordable?'The quote is within budget for now.':'The quote is above budget for now.')} The shop can spend up to $7,000 a year on interest.</p>
+ ${policyPulse(r)}
  ${primary(n===rounds.length-1?'Reveal history':'Next meeting · '+dates[n+1],n===rounds.length-1?'finishRun()':'vote()')}</div>
  <aside class="docket"><small>Loan rate change · basis points</small>
  ${r.purchases!=null?line('Purchase support',r.purchases?'Active · −25 bp':'Off'):''}
@@ -324,6 +325,7 @@ function review(k){
  page('The Last Edition · Run '+(k+1),`<div class="dateline">${dates.at(-1)} · Classroom scenario</div>
  <h2 class="headline">${last.affordable?'New press gets the green light':'Printer puts expansion on hold'}</h2>
  <div class="scoreline"><b>${k?'Practice':'Forecast score'} · ${match} / ${rounds.length}</b><span>One point per correct loan forecast. Fed comparisons use the top of the target range from December 2008.</span></div>
+ ${outlook(k,rows)}
  <div class="split"><section>${graph(rows)}
  ${rows.map((r,i)=>line(dates[i],rate(r.target)+' / '+rate(actual[i]))).join('')}
  ${rounds.some(r=>r.qe)?'<p>In 2009 the Fed kept its target range at 0–0.25% and supported credit through securities purchases. The chart tracks rates only.</p>':''}
@@ -351,4 +353,72 @@ function journal(){
  page('Session history',`<div class="dateline">First run recorded · Practice stays here</div><h2 class="headline">My decisions</h2>
  ${archive.map((a,i)=>`<button class="entry" onclick="review(${i})"><span>${i?'Practice '+i:'Class submission'}</span><span>${a.votes.length>4?a.votes.length+' votes · '+rate(run(a.votes).at(-1).target):run(a.votes).map(r=>rate(r.target)).join(' → ')}</span>${icon('out')}</button>`).join('')||'<p>Complete your assigned meetings to compare your decisions with history.</p>'}
  <div class="actions">${entryAction()}</div>`)
+}
+
+// Outcome comparisons are ungraded. Only completed runs reveal revised US data.
+function signed(value,places=2){
+ const amount=Math.abs(value).toFixed(places)
+ return (Number(amount)===0?'':value>0?'+':'−')+amount
+}
+function policyPulse(row){
+ const d=macro.impulse(row)
+ return `<section class="pulse"><small>Two quarters ahead · Model</small>
+ <p>Compared with keeping your previous policy for two full quarters</p>
+ <div>${line('Real GDP',signed(d.output)+'%')}${line('Inflation',signed(d.prices)+' pp')}${line('Unemployment',signed(d.unemployment)+' pp')}</div>
+ <p>pp = percentage points. The model lets spending respond before hiring and prices.</p></section>`
+}
+const indicators=['Real GDP','CPI inflation','Unemployment']
+const units=['Billions of chained 2017 dollars · annual rate','Year-over-year change in quarterly average CPI-U','Quarterly average of monthly unemployment rates']
+const measure=(number,index)=>index?number.toFixed(2)+'%':'$'+number.toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1})+'B'
+function outlook(runIndex,rows){
+ const points=macro.path(rounds,rows)
+ return `<section class="outlook" aria-label="Economic comparison" data-run="${runIndex}">
+  <div class="outlook-top"><h3>The economy under your policy</h3><small>Classroom model · Ungraded</small></div>
+  <div class="metric-buttons">${indicators.map((name,i)=>`<button aria-pressed="${!i}" onclick="plotMetric(${i})">${name}</button>`).join('')}</div>
+  <div id="metric-chart">${chartMarkup(points,0,points.length-1)}</div>
+  <label class="period-slider">Quarter<input aria-label="Comparison quarter" aria-valuetext="${points.at(-1).label}" type="range" min="0" max="${points.length-1}" value="${points.length-1}" oninput="inspectQuarter()"></label>
+  <details><summary>How the comparison works</summary>
+  <p>These are revised US data. Your line adds an illustrative policy effect to that history. It cannot tell us whether you would have prevented a recession.</p>
+  <p>The model compares your rate with the Fed’s, weighted by days. It treats active purchases as 0.25 percentage points of easing on either path. The final gap lasts through two more quarters. Bank-specific shocks affect the printer only.</p>
+  <p>One percentage point of easier policy for a quarter raises next quarter’s modeled GDP level by 0.22%. A 1% output gain raises inflation by 0.16 percentage points and lowers unemployment by 0.40 points one quarter later. GDP and inflation effects retain 60% each quarter. These are teaching assumptions.</p>
+  <p>US data via FRED · <a href="https://fred.stlouisfed.org/series/GDPC1" target="_blank" rel="noopener">BEA real GDP ↗</a> · <a href="https://fred.stlouisfed.org/series/CPIAUCNS" target="_blank" rel="noopener">BLS CPI-U ↗</a> · <a href="https://fred.stlouisfed.org/series/UNRATE" target="_blank" rel="noopener">BLS unemployment ↗</a></p>
+  </details>
+ </section>`
+}
+function readout(point,i){
+ const diff=point.model[i]-point.actual[i]
+ return `<div class="macro-values"><strong>${point.label}</strong><div>Model<b>${measure(point.model[i],i)}</b></div><div>Historical<b>${measure(point.actual[i],i)}</b></div><div>Difference<b>${i?signed(diff)+' pp':signed(diff,1)+'B'}</b></div></div>`
+}
+function chartMarkup(points,i,q){
+ const values=points.flatMap(p=>[p.model[i],p.actual[i]])
+ const tick=i?0.5:100
+ const low=Math.floor(Math.min(...values)/tick)*tick-tick/2
+ const high=Math.ceil(Math.max(...values)/tick)*tick+tick/2
+ const x=n=>84+590*n/(points.length-1)
+ const y=v=>20+167*(high-v)/(high-low)
+ const curve=(key,color,dash)=>`<polyline points="${points.map((p,n)=>x(n)+','+y(p[key][i])).join(' ')}" fill="none" stroke="${color}" stroke-linejoin="round" stroke-width="3.5" stroke-dasharray="${dash}"/>`
+ return `<div class="macro-units">${units[i]}${i?" · pp = percentage points":""}</div>
+ <div id="macro-readout" aria-live="polite">${readout(points[q],i)}</div>
+ <svg viewBox="0 0 720 229" role="img" aria-label="${indicators[i]}. Solid line for your model, dashed line for historical data. Use the quarter slider for exact values.">
+ ${[high,(high+low)/2,low].map(v=>`<path d="M84 ${y(v)}H674" stroke="#bbb2a1"/><text x="75" y="${y(v)+6}" text-anchor="end">${i?v.toFixed(2)+'%':Math.round(v).toLocaleString('en-US')}</text>`).join('')}
+ ${points.map((p,n)=>n===0||n===points.length-1||(n%3===0&&points.length-1-n>1)?`<text x="${x(n)}" y="217" text-anchor="middle">${p.label}</text>`:'').join('')}
+ ${curve('model','#a0331d','none')}${curve('actual','#185c68','7 5')}
+ <g id="macro-marker">${marker(points[q],i,x(q),y)}</g></svg>`
+}
+function marker(point,i,x,y){
+ return `<line x1="${x}" x2="${x}" y1="12" y2="194" stroke="#302e27" stroke-dasharray="3 4"/>
+ <circle cx="${x}" cy="${y(point.model[i])}" r="6" fill="#a0331d"/><circle cx="${x}" cy="${y(point.actual[i])}" r="4" fill="#185c68" stroke="#fff"/>`
+}
+function plotMetric(i){
+ const root=document.querySelector('.outlook')
+ const buttons=root.querySelectorAll('.metric-buttons button')
+ buttons.forEach((b,n)=>b.setAttribute('aria-pressed',n===i))
+ const points=macro.path(rounds,run(archive[+root.dataset.run].votes))
+ const slider=root.querySelector("input")
+ slider.setAttribute("aria-valuetext",points[+slider.value].label)
+ get("metric-chart").innerHTML=chartMarkup(points,i,+slider.value)
+}
+function inspectQuarter(){
+ const buttons=[...document.querySelectorAll('.metric-buttons button')]
+ plotMetric(buttons.findIndex(b=>b.getAttribute('aria-pressed')==='true'))
 }

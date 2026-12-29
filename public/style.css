@@ -64,3 +64,27 @@ summary{cursor:pointer;font-weight:700;padding:12px 0}.print details{border-top:
 .screen .transport,.screen #copy{padding-inline:3vw}
 .print #checkpoint{font:inherit;color:#211d18;background:transparent;border:1px solid #928779;border-radius:5px;padding:10px}
 @media(max-width:540px){.desk .options{flex-wrap:wrap}.desk .options button{flex:1 1 29%}.film-bar h1{font-size:34px}}
+.pulse{border-block:1px solid #ffffff40;margin:20px 0;padding:16px 0;color:#ffdd91}
+.pulse>div,.outlook-top,.metric-buttons,.macro-values,.period-slider{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.pulse>div{gap:8px 20px}
+.pulse .ledger{display:grid;gap:5px;border:none;padding:0;font-size:14px}
+.pulse .ledger b{font:700 21px Inter;color:white}
+.cabinet .pulse p{font:14px/1.45 Inter;margin:9px 0;color:#f4e8d6}
+.outlook{margin:0 0 32px;border-bottom:3px double #28251f;padding-bottom:16px}
+.outlook-top,.macro-values{justify-content:space-between}
+.outlook h3{font:clamp(26px,3vw,42px)/1.15 News;letter-spacing:-.03em;margin:0}
+.metric-buttons{gap:6px;margin:20px 0 12px}
+.metric-buttons button{padding:10px 14px;font:700 14px Inter;border:1px solid #978d7b;border-radius:3px}
+.metric-buttons button[aria-pressed=true]{background:#231f19;color:#fff8ef;border-color:#231f19}
+.macro-units,.macro-values,.period-slider{font-size:14px}
+.macro-values{border-block:1px solid #b6ac99;padding:14px 0;margin:16px 0;font-variant-numeric:tabular-nums}
+.macro-values strong,.macro-values b{display:block;font-size:clamp(17px,2.2vw,26px)}
+.macro-values div:first-of-type{color:#982e1b}
+.macro-values div:nth-of-type(2){color:#185c68}
+.macro-values div:nth-of-type(-n+2):before{content:'';display:inline-block;width:21px;border-top:3px solid;vertical-align:middle;margin-right:7px}
+.macro-values div:nth-of-type(2):before{border-top-style:dashed}
+.outlook svg{display:block;width:100%;max-width:900px;margin:auto;font:16px Inter;fill:#312e27}
+.period-slider{max-width:900px;margin:auto;font-weight:bold}
+.period-slider input{flex:1;min-width:80px;height:34px;accent-color:#a0331d;cursor:pointer}
+.print .outlook p{font:16px/1.5 Inter;margin:10px 0}
+@media(max-width:620px){.macro-values{display:grid;grid-template-columns:1fr 1fr}.metric-buttons button{padding:9px 7px;font-size:12px}.outlook svg{font-size:19px}}
