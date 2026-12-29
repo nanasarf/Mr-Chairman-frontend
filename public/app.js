@@ -506,7 +506,7 @@ function forecastReview(k,rows){
  const focus=firstMiss??from
  const baseline=k?forecastProgress(run(archive[0].votes),from).points:0
  const gains=points-baseline
- const label=firstMiss===null?'Perfect run':best?'Best streak · '+best:'Review your forecasts'
+ const label=firstMiss===null?'Perfect loan forecasts':best?'Best streak · '+best:'Review your forecasts'
  return `<section class="forecast-review" aria-label="Forecast review">
  <div class="forecast-top"><strong>${k?'Practice '+k:'Forecast score'} · ${points} / ${hits.length}</strong>
  <b>${label}</b><span>${k?(gains===0?'Same score':signed(gains,0)+' point'+(Math.abs(gains)===1?'':'s'))+' vs. your original votes for these dates':'One point per correct loan forecast'}</span></div>
@@ -565,11 +565,80 @@ function graph(rows){
  <svg viewBox="0 0 562 220" role="img" aria-label="Target rates by meeting. Exact values follow.">${[top,top/2,0].map(v=>`<text x="5" y="${y(v)+5}">${v/100}%</text><path d="M48 ${y(v)}h492" stroke="#bbb3a6"/>`).join('')}
  ${curve(data,'#a0331d','none')}${curve(fed,'#185c68','7 6')}${['Start',...dates.map((d,i)=>rounds.length>5?String(i+1):d.split(',')[0])].map((s,i)=>`<text x="${58+468/rounds.length*i}" y="211" text-anchor="middle">${s}</text>`).join('')}</svg></figure>`
 }
+// Formative only. The gradebook and the submitted votes never receive these answers.
+function learningCase(rows,from=0,seed=0){
+ const {points,hits,firstMiss}=forecastProgress(rows,from)
+ const index=firstMiss??(rows.length-1),r=rows[index],p=r.previous
+ const purchase=r.purchases!=null
+ const depositGain=Math.max(0,r.target+25-100)-r.deposit
+ const shock=r.loan<=700?50:-50
+ const revised=r.loan+shock
+ const fixed=(p.target+r.target)/2+p.margin
+ const cards=[]
+ function add(skill,weight,prompt,choices,key,why){
+   // Each question keeps its answer order when the review is reopened.
+   const slot=Math.floor(seed/3**cards.length)%3
+   const options=choices.filter((_,i)=>i!==key)
+   options.splice(slot,0,choices[key])
+   cards.push({skill,weight,prompt,options,slot,why})
+ }
+ const directions=['Fall','Stay flat','Rise']
+ const shift=purchase?(r.purchases?25:-25):12.5
+ add('Transmission',25,purchase?
+   'Keep your target. If you '+(r.purchases?'stop':'start')+' purchases instead, what happens to the shop’s quote compared with yours?':
+   'Set the target a quarter point higher than your vote. How much reaches the shop’s loan rate immediately?',
+   purchase?directions:['None','Half','All'],purchase?Math.sign(shift)+1:1,
+   (purchase?'Purchases narrow the bank’s margin by 25 bp.':'The bank averages two targets, so only half the increase passes through now.')+
+   ' The quote moves from '+pct(r.loan)+' to '+pct(r.loan+shift)+'.')
+ add('Trade-offs',20,'With the same bank margin and a target a quarter point higher, the shop pays more. What happens to the retiree’s interest?',
+   ['Earns less','No change','Earns more'],depositGain?2:1,
+   depositGain?'The savings rate rises from '+pct(r.deposit)+' to '+pct(r.deposit+depositGain)+'. The saver gains while the borrower pays more.':
+   'Savings stay at zero. The target must exceed 1% before the saver earns interest in this model.')
+ add('Adaptation',20,'The bank '+(shock>0?'widens':'narrows')+' its margin by half a point. Your vote stands. Where does that leave the shop’s $7,000 annual interest budget?',
+   ['Under budget','Exactly at budget','Over budget'],Math.sign(revised-700)+1,
+   'On $100,000, half a point changes annual interest by $500. The revised bill is '+cash(revised*10)+'.')
+ add('Consistency',10,'You predicted “'+predict[r.forecast]+'.” If the bank had kept its previous net margin, what would the loan rate have done compared with the prior quote?',
+   directions,Math.sign(fixed-p.loan)+1,
+   'With the margin fixed, the quote goes from '+pct(p.loan)+' to '+pct(fixed)+'. Your forecast '+(r.forecast===Math.sign(fixed-p.loan)+1?'fits':'doesn’t fit')+' that alternative.')
+ return {index,forecast:Math.round(25*points/hits.length),cards}
+}
+function learningPanel(k,rows){
+ const a=archive[k],answers=a.answers??[]
+ a.learningSeed??=Math.floor(Math.random()*81)
+ const {index,forecast,cards}=learningCase(rows,a.from,a.learningSeed)
+ const r=rows[index]
+ const marks=cards.map((c,i)=>answers[i]===c.slot?c.weight:0)
+ const total=forecast+marks.reduce((sum,v)=>sum+v,0)
+ const title='<small>Practice only · Resets on reload · '+dates[index]+'</small>'
+ if(answers.length===cards.length)return title+'<h3>Learning score · '+total+' / 100</h3>'+
+   line('Loan forecasts',forecast+' / 25')+cards.map((c,i)=>
+   '<details><summary>'+c.skill+' · '+marks[i]+' / '+c.weight+'</summary><p>'+c.prompt+'</p><p>You chose '+c.options[answers[i]]+'. '+c.why+'</p></details>').join('')
+ const i=answers.length,c=cards[i]
+ return title+'<h3>'+c.skill+' · '+(i+1)+' of 4</h3>'+
+   line('Target',pct(r.previous.target)+' → '+pct(r.target))+line('Loan',pct(r.previous.loan)+' → '+pct(r.loan))+
+   '<p>'+c.prompt+'</p>'+
+   '<div class="learning-options">'+c.options.map((option,j)=>
+   '<button onclick="answerLearning('+k+','+i+','+j+')">'+option+'</button>').join('')+'</div>'+
+   '<p>Forecasts earned '+forecast+' / 25. These four questions are worth another 75 points. Your class grade stays the same.</p>'
+}
+function answerLearning(k,i,j){
+ const a=archive[k]
+ if(!a||i!==(a.answers?.length??0)||!Number.isInteger(j)||j<0||j>2)return
+ const rows=run(a.votes),c=learningCase(rows,a.from,a.learningSeed).cards[i]
+ if(!c)return
+ a.answers??=[]
+ a.answers.push(j)
+ const panel=get('learning')
+ panel.innerHTML='<p><strong>'+(j===c.slot?'Correct · +'+c.weight:'Answer · '+c.options[c.slot])+'</strong> '+c.why+'</p>'+learningPanel(k,rows)
+ panel.focus()
+}
+
 function review(k){
  const a=archive[k],{history:rows,state:last}=replay(a.votes)
  page(k?'Practice '+k:'Class submission',`<div class="dateline">${dates.at(-1)} · Classroom scenario</div>
  <h2 class="headline">${last.affordable?'New press gets the green light':'Printer puts expansion on hold'}</h2>
  ${forecastReview(k,rows)}
+ <section id="learning" tabindex="-1" aria-label="Practice debrief" aria-live="polite">${learningPanel(k,rows)}</section>
  ${outlook(k,rows)}
  <div class="split"><section>${graph(rows)}
  ${rows.map((r,i)=>line(dates[i],rate(r.target)+' / '+rate(actual[i]))).join('')}
