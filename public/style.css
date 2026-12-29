@@ -123,3 +123,22 @@ summary{cursor:pointer;font-weight:700;padding:12px 0}.print details{border-top:
 }
 
 .practice-action{display:grid;gap:5px;text-align:center;font:12px Inter;color:#514739}
+
+.practice-costs{flex:1 0 100%;min-width:0;overflow:auto}
+.practice-costs table{border-collapse:collapse;width:100%;font:clamp(12px,1.4vw,16px)/1.4 Inter;font-variant-numeric:tabular-nums;text-align:right}
+.practice-costs caption,.practice-costs th:first-child{text-align:left}
+.practice-costs caption{font-weight:700;margin:5px 0}
+.practice-costs :is(td,th){padding:9px 3px;border-bottom:1px solid #c8bdad}
+.practice-costs td:nth-child(2){color:#185c68}
+.practice-costs td:nth-child(3){color:#982e1b;font-weight:bold}
+.practice-against{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:16px;font-size:14px}
+.practice-against button{padding:10px 0;border-bottom:3px solid transparent}
+.practice-against button[aria-pressed=true]{border-color:#a0331d;color:#90291a}
+@media(max-width:540px){
+ .practice-costs table,.practice-costs tbody,.practice-costs caption{display:block}
+ .practice-costs tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .practice-costs :is(td,th){text-align:left}
+ .practice-costs th:first-child{grid-column:1/-1;padding-bottom:2px;border:0}
+ .practice-costs thead th:first-child{position:absolute;clip-path:inset(100%)}
+ .practice-against{font-size:13px;gap:8px}
+}

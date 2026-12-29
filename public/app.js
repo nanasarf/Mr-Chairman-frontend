@@ -427,11 +427,29 @@ function forecastTrack(rows,session,justVoted=false){
  <span>${[result,status].filter(Boolean).join(' · ')}</span></div>
  <div class="forecast-strip" aria-hidden="true">${rounds.slice(from).map((_,i)=>`<i class="${i>=hits.length?'':hits[i]?'hit':'miss'}${justVoted&&i===hits.length-1?' newest':''}">${i>=hits.length?'':hits[i]?'✓':'×'}</i>`).join('')}</div></div>`
 }
+function meetingComparison(original,practice){
+ const dollars=v=>v===0?'No change':(v>0?'+':'−')+cash(Math.abs(v))
+ const rows=[
+   ['Target rate',rate(original.target),rate(practice.target),signed(practice.target-original.target,0)+' bp'],
+   ...(practice.purchases==null?[]:[['Buy securities',original.purchases?'Yes':'No',practice.purchases?'Yes':'No',
+     original.purchases===practice.purchases?'No change':practice.purchases?'Started':'Stopped']]),
+   ['Loan interest',cash(original.annualLoan),cash(practice.annualLoan),dollars(practice.annualLoan-original.annualLoan)],
+   ['Savings income',cash(original.annualSaving),cash(practice.annualSaving),dollars(practice.annualSaving-original.annualSaving)]
+ ]
+ const budget=practice.affordable===original.affordable?'':practice.affordable?
+   ' The new quote fits the printer’s $7,000 budget.':' The new quote exceeds the printer’s $7,000 budget.'
+ return `<div class="practice-costs"><table>
+ <caption>How this meeting changed</caption>
+ <thead><tr><th scope="col">Measure</th><th scope="col">Original</th><th scope="col">Practice</th><th scope="col">Change</th></tr></thead>
+ <tbody>${rows.map(([name,...values])=>`<tr><th scope="row">${name}</th>${values.map(v=>`<td>${v}</td>`).join('')}</tr>`).join('')}</tbody>
+ </table><p>Annual amounts on a $100,000 loan and $50,000 in savings.${budget}</p></div>`
+}
 function forecastDetail(k,index,rows){
  const r=rows[index]
  const matched=r.forecast===r.outcome
  return `<div><b>${dates[index]} · ${matched?'Correct':'Missed'}</b> &nbsp; ${pct(r.previous.loan)} → ${pct(r.loan)}
  <p>You expected the rate to ${predict[r.forecast].toLowerCase()}. ${quoteReason(r)}</p></div>
+ ${k?meetingComparison(run(archive[0].votes)[index],r):''}
  ${allowed&&!active?`<div class="practice-action">${primary('Practice from here','branch('+k+','+index+')')}<span>Class score stays saved</span></div>`:''}`
 }
 function selectForecast(button,k,index){
@@ -552,13 +570,21 @@ function policyPulse(row){
 const indicators=['Real GDP','CPI inflation','Unemployment']
 const units=['Billions of chained 2017 dollars · annual rate','Year-over-year change in quarterly average CPI-U','Quarterly average of monthly unemployment rates']
 const measure=(number,index)=>index?number.toFixed(2)+'%':'$'+number.toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1})+'B'
+function originalPath(){
+ return macro.path(rounds,run(archive[0].votes))
+}
 function outlook(runIndex,rows){
  const points=macro.path(rounds,rows)
  return `<section class="outlook" aria-label="Economic comparison" data-run="${runIndex}">
   <div class="outlook-top"><h3>The economy under your policy</h3><small>Classroom model · Ungraded</small></div>
+  ${runIndex?`<div class="practice-against" role="group" aria-label="Compare practice with">
+    Compare with
+    <button aria-pressed="true" onclick="compareWith(this)">Original submission</button>
+    <button aria-pressed="false" onclick="compareWith(this)">History</button>
+  </div>`:''}
   <div class="metric-buttons">${indicators.map((name,i)=>`<button aria-pressed="${!i}" onclick="plotMetric(${i})">${name}</button>`).join('')}</div>
   ${rounds.some(r=>r.macroShock)?`<div class="shock-dates">${rounds.map((r,n)=>r.macroShock?`<button onclick="jumpQuarter('${r.id}')">${dates[n]} · ${eventName(r.macroShock)}</button>`:'').join('')}</div>`:''}
-  <div id="metric-chart">${chartMarkup(points,0,points.length-1)}</div>
+  <div id="metric-chart">${chartMarkup(points,0,points.length-1,runIndex?originalPath():null)}</div>
   <label class="period-slider">Quarter<input aria-label="Comparison quarter" aria-valuetext="${points.at(-1).label}" type="range" min="0" max="${points.length-1}" value="${points.length-1}" oninput="inspectQuarter()"></label>
   <details><summary>How the comparison works</summary>
   <p>These are revised US data. Your line adds an illustrative policy effect to that history. It cannot tell us whether you would have prevented a recession.</p>
@@ -578,8 +604,17 @@ function jumpQuarter(day){
  const event=rounds.find(r=>r.id===day).macroShock
  plotMetric(['demand','inflation','unemployment'].indexOf(event.kind))
 }
-function readout(point,i){
+function compareWith(button){
+ button.parentElement.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b===button))
+ inspectQuarter()
+}
+function readout(point,i,original){
  const delta=value=>i?signed(value)+' pp':signed(value,1)+'B'
+ if(original){
+   const diff=point.model[i]-original.model[i]
+   return `<div class="macro-values"><strong>${point.label}</strong><div>Practice<b>${measure(point.model[i],i)}</b></div><div>Original<b>${measure(original.model[i],i)}</b></div><div>Difference<b>${delta(diff)}</b></div></div>
+   <p class="attribution">Practice minus your original submission. Both runs use the same class shocks.</p>`
+ }
  const direct=point.events.filter(e=>e.kind===['demand','inflation','unemployment'][i])
    .reduce((total,e)=>total+e.bp/100,0)*(i?1:point.actual[0]/100)
  const carried=point.imposed[i]-direct
@@ -590,25 +625,26 @@ function readout(point,i){
  const diff=point.model[i]-point.actual[i]
  return `<div class="macro-values"><strong>${point.label}</strong><div>Model<b>${measure(point.model[i],i)}</b></div><div>Historical<b>${measure(point.actual[i],i)}</b></div><div>Difference<b>${delta(diff)}</b></div></div>${attribution}`
 }
-function chartMarkup(points,i,q){
- const values=points.flatMap(p=>[p.model[i],p.actual[i]])
+function chartMarkup(points,i,q,original=null){
+ const series=points.map((p,n)=>({...p,reference:original?original[n].model:p.actual}))
+ const values=series.flatMap(p=>[p.model[i],p.reference[i]])
  const tick=i?0.5:100
  const low=Math.floor(Math.min(...values)/tick)*tick-tick/2
  const high=Math.ceil(Math.max(...values)/tick)*tick+tick/2
  const x=n=>84+590*n/(points.length-1)
  const y=v=>20+167*(high-v)/(high-low)
- const curve=(key,color,dash)=>`<polyline points="${points.map((p,n)=>x(n)+','+y(p[key][i])).join(' ')}" fill="none" stroke="${color}" stroke-linejoin="round" stroke-width="3.5" stroke-dasharray="${dash}"/>`
+ const curve=(key,color,dash)=>`<polyline points="${series.map((p,n)=>x(n)+','+y(p[key][i])).join(' ')}" fill="none" stroke="${color}" stroke-linejoin="round" stroke-width="3.5" stroke-dasharray="${dash}"/>`
  return `<div class="macro-units">${units[i]}${i?" · pp = percentage points":""}</div>
- <div id="macro-readout" aria-live="polite">${readout(points[q],i)}</div>
- <svg viewBox="0 0 720 229" role="img" aria-label="${indicators[i]}. Solid line for your model, dashed line for historical data. Use the quarter slider for exact values.">
+ <div id="macro-readout" aria-live="polite">${readout(points[q],i,original?.[q])}</div>
+ <svg viewBox="0 0 720 229" role="img" aria-label="${indicators[i]}. Solid line for ${original?'practice':'your model'}, dashed line for ${original?'your original submission':'historical data'}. Use the quarter slider for exact values.">
  ${[high,(high+low)/2,low].map(v=>`<path d="M84 ${y(v)}H674" stroke="#bbb2a1"/><text x="75" y="${y(v)+6}" text-anchor="end">${i?v.toFixed(2)+'%':Math.round(v).toLocaleString('en-US')}</text>`).join('')}
  ${points.map((p,n)=>n===0||n===points.length-1||(n%3===0&&points.length-1-n>1)?`<text x="${x(n)}" y="217" text-anchor="middle">${p.label}</text>`:'').join('')}
- ${curve('model','#a0331d','none')}${curve('actual','#185c68','7 5')}
- <g id="macro-marker">${marker(points[q],i,x(q),y)}</g></svg>`
+ ${curve('model','#a0331d','none')}${curve('reference','#185c68','7 5')}
+ <g id="macro-marker">${marker(series[q],i,x(q),y)}</g></svg>`
 }
 function marker(point,i,x,y){
  return `<line x1="${x}" x2="${x}" y1="12" y2="194" stroke="#302e27" stroke-dasharray="3 4"/>
- <circle cx="${x}" cy="${y(point.model[i])}" r="6" fill="#a0331d"/><circle cx="${x}" cy="${y(point.actual[i])}" r="4" fill="#185c68" stroke="#fff"/>`
+ <circle cx="${x}" cy="${y(point.model[i])}" r="6" fill="#a0331d"/><circle cx="${x}" cy="${y(point.reference[i])}" r="4" fill="#185c68" stroke="#fff"/>`
 }
 function plotMetric(i){
  const root=document.querySelector('.outlook')
@@ -617,7 +653,8 @@ function plotMetric(i){
  const points=macro.path(rounds,run(archive[+root.dataset.run].votes))
  const slider=root.querySelector("input")
  slider.setAttribute("aria-valuetext",points[+slider.value].label)
- get("metric-chart").innerHTML=chartMarkup(points,i,+slider.value)
+ const compare=root.querySelector('.practice-against button')?.getAttribute('aria-pressed')==='true'
+ get("metric-chart").innerHTML=chartMarkup(points,i,+slider.value,compare?originalPath():null)
 }
 function inspectQuarter(){
  const buttons=[...document.querySelectorAll('.metric-buttons button')]
