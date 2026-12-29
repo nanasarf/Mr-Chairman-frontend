@@ -58,11 +58,8 @@ summary{cursor:pointer;font-weight:700;padding:12px 0}.print details{border-top:
 .film-buttons #auto{width:50px;padding:0;justify-content:center}
 @media(max-width:630px){.film-bar{padding:18px 5%}.film-buttons{width:100%;display:grid;grid-template-columns:50px 1fr}.film-buttons .primary{width:100%;grid-column:1/-1}.film-buttons .ghost:not(#auto){flex:1}}
 .entry{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:1rem}
-.scoreline{display:flex;align-items:center;gap:1rem;border-block:1px solid #30271e50;padding:1rem 0;margin-bottom:1.4rem}
-.scoreline b{color:#982f12;font:2.25rem Head, sans-serif;white-space:nowrap}
-@media(max-width:540px){.entry{grid-template-columns:1fr auto}.entry span:nth-child(2){grid-row:2}.scoreline{align-items:flex-start;flex-direction:column}}
+@media(max-width:540px){.entry{grid-template-columns:1fr auto}.entry span:nth-child(2){grid-row:2}}
 .screen .transport,.screen #copy{padding-inline:3vw}
-.print #checkpoint{font:inherit;color:#211d18;background:transparent;border:1px solid #928779;border-radius:5px;padding:10px}
 @media(max-width:540px){.desk .options{flex-wrap:wrap}.desk .options button{flex:1 1 29%}.film-bar h1{font-size:34px}}
 .pulse{border-block:1px solid #ffffff40;margin:20px 0;padding:16px 0;color:#ffdd91}
 .pulse>div,.outlook-top,.metric-buttons,.macro-values,.period-slider{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
@@ -94,3 +91,35 @@ summary{cursor:pointer;font-weight:700;padding:12px 0}.print details{border-top:
 .print .shock-dates button{padding:8px 12px;border:1px solid #976c59;background:transparent;color:#822d18;font:600 14px Inter}
 .print .shock-dates button:hover,.print .shock-dates button:focus-visible{background:#822d18;color:white}
 .print .outlook .attribution{font-size:14px}
+
+.forecast-track{margin:0 0 20px;font:14px/1.35 Inter;font-variant-numeric:tabular-nums}
+.forecast-track>div:first-child,.forecast-top,#forecast-detail{display:flex;align-items:center;justify-content:space-between;gap:8px 18px;flex-wrap:wrap}
+.forecast-track span{font-weight:bold;color:#ffda89}
+.print .forecast-track span{color:#713318}
+.forecast-strip{display:flex;gap:4px;margin-top:10px}
+.forecast-strip i{flex:1 1 0;max-width:64px;text-align:center;font:700 14px/21px Inter;border-radius:2px;background:#ffffff20;color:#081311}
+.forecast-strip .hit{background:#8be1be}
+.forecast-strip .miss{background:#ffb38d}
+.print .forecast-strip i:not(.hit,.miss){background:#211c161f}
+.forecast-review{padding:15px 0 19px;border-bottom:3px double #44362b;margin:0 0 28px}
+.forecast-top{justify-content:flex-start;font:14px Inter}
+.forecast-top strong{font:clamp(28px,4vw,38px)/1 Head;color:#982f12}
+.forecast-top b{border-left:1px solid #736858;padding-left:16px}
+.forecast-top span{margin-left:auto}
+.forecast-picks{display:flex;gap:7px;flex-wrap:wrap;margin:16px 0}
+.forecast-picks button{min-height:44px;min-width:46px;flex:1 0 auto;max-width:88px;padding:6px;font:bold 15px Inter;border-radius:3px;border:1px solid currentColor}
+.forecast-picks .hit{color:#145647;background:#d6e6d9}
+.forecast-picks .miss{color:#8f2910;background:#f4d4c6}
+.forecast-picks button[aria-pressed=true]{outline:2px solid #201c16;outline-offset:2px}
+.forecast-picks button:focus-visible{box-shadow:inset 0 0 0 3px #fff;outline:3px solid #245795}
+#forecast-detail{padding:14px 18px;background:#21170909;border-left:3px solid #30271e;font:15px/1.5 Inter}
+#forecast-detail>div:first-child{flex:1 1 330px}
+.print #forecast-detail p{font:16px/1.45 Georgia,serif;margin:5px 0 0}
+#forecast-detail .primary{height:46px;padding:0 16px;font-size:14px}
+@media(max-width:600px){.forecast-top span{width:100%}.forecast-top b{border:0;padding:0}.forecast-strip{gap:2px}.forecast-strip i{font-size:12px}}
+@media(prefers-reduced-motion:no-preference){
+ .forecast-strip .newest,.forecast-picks button[aria-pressed=true]{animation:stamp-in .24s ease-out}
+ @keyframes stamp-in{from{transform:scale(.9);opacity:.6}to{transform:scale(1);opacity:1}}
+}
+
+.practice-action{display:grid;gap:5px;text-align:center;font:12px Inter;color:#514739}

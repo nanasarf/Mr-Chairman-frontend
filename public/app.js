@@ -218,7 +218,7 @@ function start(){
  if(!active&&archive.length)return review(0)
  if(active?.votes.length===rounds.length)return finishRun()
  if(!allowed){
-   if(active?.votes.length)page('Recorded decisions','<h2>Saved votes</h2>'+run(active.votes).map((r,i)=>line(dates[i],rate(r.target)+' · '+predict[r.forecast])).join(''))
+   if(active?.votes.length)page('Recorded decisions','<h2>Saved votes</h2>'+forecastTrack(run(active.votes),active)+run(active.votes).map((r,i)=>line(dates[i],rate(r.target)+' · '+predict[r.forecast])).join(''))
    return
  }
  if(!active)return briefing()
@@ -276,7 +276,7 @@ function vote(){
  <p>Compared with ${n?'the last quote':'today'}, will the printer’s loan rate fall, stay flat or rise?</p>
  ${options(1,predict)}
  <div class="actions"><button class="primary" id="cast" disabled onclick="castVote()">Cast vote ${icon('arrow')}</button>${n?'<button onclick="ledger()">Previous votes</button>':'<button onclick="briefing()">Review briefing</button>'}</div></div>
- <aside class="docket"><small>Before this vote</small><h3>${dates[n]}</h3>
+ <aside class="docket">${forecastTrack(history,active)}<small>Before this vote</small><h3>${dates[n]}</h3>
  ${line('Printer’s loan',pct(prev.loan))}${line('Savings rate',pct(prev.deposit))}${line('Margin before purchases',pct(margin))}
  <p>Loan quotes adjust to half of each policy move now and half at the next meeting. Bank margins change immediately.</p>
  <details><summary>How this model works</summary><p>Fictional bank. The loan rate equals the average of your previous and new targets plus the new margin. The savings rate follows the new target minus one percentage point, floored at zero. The lowest policy setting uses the top of the 0–0.25% range.</p></details></aside></div>`,'meeting')
@@ -306,6 +306,83 @@ function news(){
  <button class="primary" id="cast" disabled onclick="assess()">See the bank’s quote ${icon('arrow')}</button></div>`,'breaking')
 }
 function assess(){if(revision===null)return;active.view=revision;active.stage='effect';save();effect()}
+// Rebuild progress from confirmed votes. A practice checkpoint carries economic
+// state forward, but copied ballots never earn points or extend a streak.
+function forecastProgress(rows,from=0){
+ const hits=rows.slice(from).map(r=>r.forecast===r.outcome)
+ let points=0,streak=0,best=0
+ for(const hit of hits){
+   if(hit){points++;streak++}else streak=0
+   best=Math.max(best,streak)
+ }
+ const miss=hits.indexOf(false)
+ return {hits,points,streak,best,firstMiss:miss<0?null:from+miss}
+}
+function quoteReason(r){
+ const lag=(r.previous.move||0)/2,now=r.move/2,margin=r.margin-r.previous.margin
+ const total=r.loan-r.previous.loan
+ const amount=v=>Math.abs(v)+' bp'
+ const direction=v=>v>0?'up':'down'
+ const parts=[]
+ if(now)parts.push(['Your rate decision',now])
+ if(lag)parts.push(['The previous rate change',lag])
+ if(margin)parts.push(['The net bank margin',margin])
+ if(!parts.length)return 'Both rate decisions and the net bank margin were unchanged.'
+ parts.sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]))
+ const [name,value]=parts[0]
+ if(!total)return name+' pushed the quote '+direction(value)+' '+amount(value)+'. The other changes offset it exactly.'
+ const opposing=parts.filter(([,v])=>v*total<0)
+ if(opposing.length){
+   const offset=opposing.reduce((sum,[,v])=>sum+v,0)
+   return (opposing.length===1?opposing[0][0]:'Two changes')+' pushed the quote '+direction(offset)+' '+amount(offset)+
+    ', but '+(parts.length-opposing.length===1?parts.find(([,v])=>v*total>0)[0].toLowerCase():'the other changes')+
+    ' pushed it '+direction(total)+' '+amount(total-offset)+'.'
+ }
+ if(parts.length===1)return name+' alone moved the quote '+direction(value)+' '+amount(value)+'.'
+ return parts.map(([key,v],i)=>(i?key.toLowerCase():key)+' ('+amount(v)+')').join(' + ')+' moved the quote '+direction(total)+' together.'
+}
+function forecastTrack(rows,session,justVoted=false){
+ const from=session.from??0
+ const {hits,points,streak,best}=forecastProgress(rows,from)
+ const latest=hits.at(-1)
+ const result=justVoted?(latest?'+1 point':'Miss'):''
+ const status=!hits.length?'1 point per match':streak?streak+' in a row':
+   justVoted&&hits.at(-2)?'Streak reset':justVoted?'':'Best streak · '+best
+ const tally=hits.length?points+' / '+hits.length:'0 points'
+ return `<div class="forecast-track" role="status">
+ <div><b>${session.from!=null?'Practice':'Forecasts'} · ${tally}</b>
+ <span>${[result,status].filter(Boolean).join(' · ')}</span></div>
+ <div class="forecast-strip" aria-hidden="true">${rounds.slice(from).map((_,i)=>`<i class="${i>=hits.length?'':hits[i]?'hit':'miss'}${justVoted&&i===hits.length-1?' newest':''}">${i>=hits.length?'':hits[i]?'✓':'×'}</i>`).join('')}</div></div>`
+}
+function forecastDetail(k,index,rows){
+ const r=rows[index]
+ const matched=r.forecast===r.outcome
+ return `<div><b>${dates[index]} · ${matched?'Correct':'Missed'}</b> &nbsp; ${pct(r.previous.loan)} → ${pct(r.loan)}
+ <p>You expected the rate to ${predict[r.forecast].toLowerCase()}. ${quoteReason(r)}</p></div>
+ ${allowed&&!active?`<div class="practice-action">${primary('Practice from here','branch('+k+','+index+')')}<span>Class score stays saved</span></div>`:''}`
+}
+function selectForecast(button,k,index){
+ const rows=run(archive[k].votes)
+ button.parentElement.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b===button))
+ get('forecast-detail').innerHTML=forecastDetail(k,index,rows)
+}
+function forecastReview(k,rows){
+ const from=archive[k].from??0
+ const {hits,points,best,firstMiss}=forecastProgress(rows,from)
+ const focus=firstMiss??from
+ const baseline=k?forecastProgress(run(archive[0].votes),from).points:0
+ const gains=points-baseline
+ const label=firstMiss===null?'Perfect run':best?'Best streak · '+best:'Review your forecasts'
+ return `<section class="forecast-review" aria-label="Forecast review">
+ <div class="forecast-top"><strong>${k?'Practice '+k:'Forecast score'} · ${points} / ${hits.length}</strong>
+ <b>${label}</b><span>${k?(gains===0?'Same score':signed(gains,0)+' point'+(Math.abs(gains)===1?'':'s'))+' vs. your original votes for these dates':'One point per correct loan forecast'}</span></div>
+ <div class="forecast-picks" role="group" aria-label="Review a meeting">${hits.map((ok,j)=>{
+   const i=j+from
+   return `<button class="${ok?'hit':'miss'}" aria-label="${dates[i]}, ${ok?'correct':'missed'}" aria-pressed="${i===focus}" onclick="selectForecast(this,${k},${i})">${ok?'✓':'×'} ${i+1}</button>`
+ }).join('')}</div>
+ <div id="forecast-detail" aria-live="polite">${forecastDetail(k,focus,rows)}</div>
+ </section>`
+}
 function effect(){
  const rows=run(active.votes),n=rows.length-1,r=rows[n],p=r.previous
  const headline=['Borrowing gets cheaper.','The loan rate holds.','Borrowing gets pricier.'][r.outcome]
@@ -317,9 +394,10 @@ function effect(){
 
  const change=v=>v===0?'0':(v>0?'+':'−')+Math.abs(v)
  page(dates[n]+' vote · Model result',`<div class="cabinet"><div class="desk"><small>Print shop · Simulated loan quote</small><h2>${headline}</h2>
+ ${forecastTrack(rows,active,true)}
  <div class="bigquote">${pct(p.loan)} → ${pct(r.loan)}</div>
  ${rounds[n].liveBp?`<p>For this meeting, the bank’s change alone ${rounds[n].liveBp>0?'added':'removed'} ${cash(Math.abs(rounds[n].liveBp)*10)} in annual interest.</p>`:''}
- <p>You predicted <b>${predict[r.forecast].toLowerCase()}</b>. ${r.forecast===r.outcome?'That matches the quote.':'Check how the bank’s margin and delayed changes affected the quote.'}</p>
+ <p>You expected the rate to <b>${predict[r.forecast].toLowerCase()}</b>. ${quoteReason(r)}</p>
  <p>${comparison}</p>
  ${r.purchases==null?'':`<p>${r.purchases?'Your purchases lower':'Purchases would have lowered'} annual interest by $250 in this model.</p>`}
  <p>${n===rounds.length-1?(r.affordable?'The printer orders the press.':'The printer postpones the purchase.'):(r.affordable?'The quote is within budget for now.':'The quote is above budget for now.')} The shop can spend up to $7,000 a year on interest.</p>
@@ -338,7 +416,7 @@ function finishRun(){
  archive.push(active);active=null;save();review(archive.length-1)
 }
 function ledger(){
- page('Current run',`<h2>Previous votes</h2>${run(active.votes).map((r,i)=>line(dates[i],rate(r.target)+' · Loan '+pct(r.loan))).join('')}<div class="actions">${primary('Back to the meeting','start()')}</div>`)
+ page('Current run',`<h2>Previous votes</h2>${forecastTrack(run(active.votes),active)}${run(active.votes).map((r,i)=>line(dates[i],rate(r.target)+' · Loan '+pct(r.loan))).join('')}<div class="actions">${primary('Back to the meeting','start()')}</div>`)
 }
 function graph(rows){
  const data=[opening.target,...rows.map(r=>r.target)],fed=[opening.target,...actual]
@@ -354,37 +432,35 @@ function graph(rows){
  ${curve(data,'#a0331d','none')}${curve(fed,'#185c68','7 6')}${['Start',...dates.map((d,i)=>rounds.length>5?String(i+1):d.split(',')[0])].map((s,i)=>`<text x="${58+468/rounds.length*i}" y="211" text-anchor="middle">${s}</text>`).join('')}</svg></figure>`
 }
 function review(k){
- const a=archive[k],{history:rows,state:last,score:match}=replay(a.votes)
- page('The Last Edition · Run '+(k+1),`<div class="dateline">${dates.at(-1)} · Classroom scenario</div>
+ const a=archive[k],{history:rows,state:last}=replay(a.votes)
+ page(k?'Practice '+k:'Class submission',`<div class="dateline">${dates.at(-1)} · Classroom scenario</div>
  <h2 class="headline">${last.affordable?'New press gets the green light':'Printer puts expansion on hold'}</h2>
- <div class="scoreline"><b>${k?'Practice':'Forecast score'} · ${match} / ${rounds.length}</b><span>One point per correct loan forecast. Fed comparisons use the top of the target range from December 2008.</span></div>
+ ${forecastReview(k,rows)}
  ${outlook(k,rows)}
  <div class="split"><section>${graph(rows)}
  ${rows.map((r,i)=>line(dates[i],rate(r.target)+' / '+rate(actual[i]))).join('')}
  ${rounds.some(r=>r.qe)?'<p>In 2009 the Fed kept its target range at 0–0.25% and supported credit through securities purchases. The chart tracks rates only.</p>':''}
- <p>Both paths began at ${rate(opening.target)}. Each decision sets the starting point for the next one.</p></section>
- <section><small>Loan forecasts · ${match} of ${rounds.length} matched</small>
+ <p>Both paths began at ${rate(opening.target)}. Each decision sets the starting point for the next one. The Fed line uses the top of the target range from December 2008.</p></section>
+ <section><small>Loan forecasts · Full timeline</small>
  <p>The bank quoted the printer annual interest of <strong>${cash(last.annualLoan)}</strong>. The retiree would earn <strong>${cash(last.annualSaving)}</strong> a year at the final rate.</p>
  ${rows.map((r,i)=>line(dates[i]+(rounds[i].liveBp?' · Live margin '+signed(rounds[i].liveBp,0)+' bp':''),(r.purchases==null?'':r.purchases?'Buy · ':'No buys · ')+predict[r.forecast]+' forecast · '+pct(r.loan)+' loan')).join('')}
  ${a.view==null?'':`<p>After the revision you were <b>${views[a.view].toLowerCase()}</b> about hiring. The new estimate referred to August, before your first vote.</p>`}
  </section></div>
  <details><summary>Assumptions and historical sources</summary><p>Only the Fed targets and published releases represent history. The fictional bank adds the assigned margin (${rows.map(r=>pct(r.margin)).join(', ')}) to the average of consecutive targets. The 2009 purchase effect is illustrative. Deposit rates cannot fall below zero. The model does not predict recessions.</p>
  <a href="https://www.federalreservehistory.org/essays/great-recession-of-200709" target="_blank" rel="noopener">Crisis timeline ↗</a> &nbsp; <a href="${bls}" target="_blank" rel="noopener">Payroll revision ↗</a> &nbsp; ${rounds.map((r,i)=>`<a target="_blank" rel="noopener" href="https://www.federalreserve.gov/newsevents/pressreleases/monetary${r.source}.htm">${dates[i]} ↗</a>`).join(' &nbsp; ')}</details>
- <div class="actions">${!allowed?'':active?primary('Continue practice','start()'):practicePicker(k)}<button onclick="journal()">My decisions</button><button onclick="box.close()">Finish</button></div>`)
-}
-function practicePicker(k){
- if(rounds.length===1)return primary('Practice again','branch('+k+',0)')
- return `<label>Practice from <select id="checkpoint">${dates.map((date,i)=>`<option value="${i}" ${i===1?'selected':''}>${date}</option>`).join('')}</select></label>
- ${primary('Start practice',"branch("+k+",Number(get('checkpoint').value))")}`
+ <div class="actions">${allowed&&active?primary('Continue practice','start()'):''}<button onclick="journal()">My decisions</button><button onclick="box.close()">Finish</button></div>`)
 }
 function branch(k,index=rounds.length>1?1:0){
- if(active||!allowed||!rounds[index])return
- active={stage:'meeting',votes:economy.branch(archive[k].votes,rounds[index].id),view:index?archive[k].view:null};vote()
+ if(active||!allowed||!archive[k]||!Number.isInteger(index)||!rounds[index])return
+ active={stage:'meeting',from:index,votes:economy.branch(archive[k].votes,rounds[index].id),view:index?archive[k].view:null};vote()
 }
 function journal(){
  if(!allowed)return start()
- page('Session history',`<div class="dateline">First run recorded · Practice stays here</div><h2 class="headline">My decisions</h2>
- ${archive.map((a,i)=>`<button class="entry" onclick="review(${i})"><span>${i?'Practice '+i:'Class submission'}</span><span>${a.votes.length>4?a.votes.length+' votes · '+rate(run(a.votes).at(-1).target):run(a.votes).map(r=>rate(r.target)).join(' → ')}</span>${icon('out')}</button>`).join('')||'<p>Complete your assigned meetings to compare your decisions with history.</p>'}
+ page('Session history',`<div class="dateline">Class votes saved · Practice lasts until reload</div><h2 class="headline">My decisions</h2>
+ ${archive.map((a,i)=>{
+   const rows=run(a.votes),result=forecastProgress(rows,a.from)
+   return `<button class="entry" onclick="review(${i})"><span>${i?'Practice '+i+' · '+dates[a.from]:'Class submission'}</span><span>${result.points} / ${result.hits.length} correct · Best streak ${result.best}</span>${icon('out')}</button>`
+ }).join('')||'<p>Complete your assigned meetings to compare your decisions with history.</p>'}
  <div class="actions">${entryAction()}</div>`)
 }
 
