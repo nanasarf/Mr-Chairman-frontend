@@ -2,7 +2,69 @@ const get=id=>document.getElementById(id),box=get('box'),inside=get('inside');
 const paths={play:'M6 4L20 12 6 20Z',pause:'M6 4h4v16H6z M14 4h4v16h-4z',arrow:'M3 12h18m-7-7 7 7-7 7',out:'M5 19 19 5M5 5h14v14',left:'M15 5l-7 7 7 7',right:'M9 5l7 7-7 7'};
 function icon(k){return '<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" fill="'+(['play','pause'].includes(k)?'currentColor':'none')+'"><path d="'+paths[k]+'"/></svg>'}
 let choice=null,pred=null
-const reports=[
+const pct=n=>(n/100).toFixed(n%1===0?2:3)+'%'
+const rate=n=>n===25?'0–0.25%':pct(n)
+
+// Opening context only. Never use the current meeting's historical vote or a future shock.
+const openers={
+ '2007-10-31':['The printer is waiting for a better loan offer.','September’s rate cut is still working through the bank.',
+   'The first jobs report suggested hiring had stalled.','A revision now puts August payroll growth at 89,000.'],
+ '2007-12-11':['The print shop needs to replace its press.','Its bank wants a bigger cushion against losses.',
+   'Lower rates could help the printer borrow.','But a retiree depends on interest from the same bank.'],
+ '2008-01-22':['The printer has a week to renew a credit line.','The bank is looking more closely at the risk.',
+   'The economic outlook has weakened.','The Fed is meeting before its scheduled decision.'],
+ '2008-01-30':['Eight days ago, the Fed cut rates.','The printer is still waiting for the full effect.',
+   'More borrowers are struggling to qualify.','Would another cut reach them in time?'],
+ '2008-03-18':['The print shop wants a new press.','Its lender wants a bigger cushion against losses.',
+   'JPMorgan has agreed to buy Bear Stearns.','Banks are asking which borrowers can repay them.'],
+ '2008-04-30':['The printer faces a higher delivery bill.','A cheaper loan would cover only part of the problem.',
+   'Spending is weak.','Energy prices are climbing.'],
+ '2008-09-16':['The printer needs credit to replace a press.','The bank wants more protection against losses.',
+   'Lehman Brothers filed for bankruptcy yesterday.','Inflation is still a concern.'],
+ '2008-10-08':['The printer’s customers are delaying orders.','The shop still needs to borrow.',
+   'Central banks are discussing how to respond.','Could tighter lending terms offset a rate cut?'],
+ '2008-10-29':['Orders have slowed at the print shop.','A cheaper loan might help pay for a press.',
+   'Households are cutting back.','What good is a new press without customers?'],
+ '2008-12-16':['The printer faces a choice.','Replace the press now or wait for more orders?',
+   'Production and employment are falling.','There is little room left to cut rates.'],
+ '2009-03-18':['The printer still needs a loan.','The bank still charges a premium for risk.',
+   'The Fed has reached the bottom of its rate range.','It can also buy longer-term securities.'],
+ '2009-06-24':['The print shop is looking again at its loan.','The bank is easing its terms.',
+   'The downturn appears to be slowing.','Should the Fed continue buying securities?'],
+ '2009-12-16':['The printer must decide whether to order a press.','The next loan quote could tip the balance.',
+   'Activity is picking up.','Employers are still reluctant to hire.']
+}
+function openingBrief(model){
+ const {opening:o,rounds:[first]}=model
+ const previous=calendar[calendar.findIndex(r=>r.id===first.id)-1]
+ if(!previous)return null
+ const lead=openers[first.id]
+ const carry=o.move?'Half of the last rate cut is still passing through.':'The policy rate held steady at the last meeting.'
+ const instrument=first.qe?'In this model, purchases trim the bank’s margin by 25 basis points.':
+   'The bank can change its margin immediately.'
+ const source='https://www.federalreserve.gov/newsevents/pressreleases/monetary'+previous.source+'.htm'
+ const lines=[
+   ...lead,
+   'You take the chair on '+first.date+'.',
+   'The Fed’s target is '+rate(o.target)+'.',
+   carry,'The bank adds its own margin for risk.',
+   'The last loan quote was '+pct(o.loan)+'.',
+   'That is what the printer will compare with the next offer.',
+   'The bank averages the old and new policy rates.',instrument,
+   first.qe?'Will you support securities purchases?':'How much of your decision will reach the shop today?',
+   'Check the bank’s terms before you vote.',
+   'Then forecast the printer’s new loan rate.',
+   'Will it fall, stay flat or rise?'
+ ]
+ const files=[
+   [2,'Economy',first.title,first.date,lead.join(' '),'Opening situation'],
+   [0,'Earlier Fed decision','The rate you inherit',rate(o.target)+' target',carry+' '+instrument,'Fed · '+previous.date,source],
+   [1,'Print shop','The last quote',pct(o.loan)+' loan','The bank averages consecutive policy rates, then adds its margin. Compare the new quote with this one.','Classroom model']
+ ]
+ return {lines,files,source,carry,previous:previous.date}
+}
+const periodBrief=openingBrief(economy)
+const reports=periodBrief?.files??[
 [2,'Labor market','Hiring stalls','−4,000 jobs','The first August estimate shows a small fall in nonfarm payrolls. Unemployment holds at 4.6%. How much weight would you give one preliminary report?','BLS · September 7','https://www.bls.gov/news.release/archives/empsit_09072007.pdf'],
 [0,'Monetary policy','The rate decision','5.25% target','The federal funds target influences overnight borrowing between banks. A business loan can still be expensive when lenders worry about repayment.','Policy brief · September 18'],
 [1,'Federal Reserve','Inside the meeting','Two views, one vote','An adviser wants to ease now, before tighter credit slows hiring. Another wants to wait because inflation risks remain. Which risk matters more today?','Dramatized perspectives']]
@@ -10,6 +72,7 @@ const predict=['Fall','Stay flat','Rise'];
 const cueSeconds=4
 let pendingCaptions
 function captions(){
+ if(periodBrief)return Promise.resolve(periodBrief.lines)
  return pendingCaptions ??= fetch('brief.json?v=2').then(r=>r.json()).catch(error=>{
    pendingCaptions=null
    throw error
@@ -18,7 +81,7 @@ function captions(){
 function mountEpisode(){
  get('home').innerHTML=`
 <section class="episode-film" aria-label="The Financial Crisis">
- <div class="film-frame"><video id="ambient" muted loop playsinline preload="metadata" poster="0.webp" src="brief.mp4?v=2" aria-label="September 2007 briefing, muted"></video><div class="subtitles"><span id="caption"></span></div></div>
+ <div class="film-frame"><video id="ambient" muted loop playsinline preload="metadata" poster="0.webp" src="brief.mp4?v=2" aria-label="${economy.dates[0]} briefing, muted"></video><div class="subtitles"><span id="caption"></span></div></div>
  <div class="film-bar">
   <div><h1>The Financial Crisis · 2007–2009</h1><span>${economy.dates[0]}${economy.dates.length>1?' – '+economy.dates.at(-1):''} · ${economy.rounds.length} meeting${economy.rounds.length===1?'':'s'}</span></div>
   <div class="film-buttons">
@@ -68,7 +131,7 @@ function primary(title,action){return '<button class="primary" onclick="'+action
 function stopVideo(){get('cinema')?.pause()}
 function trailer(){watch(false)}
 async function watch(enterMeeting){
- const label='Chair’s briefing'
+ const label='Chair’s briefing · '+economy.dates[0]
  panel(`<div class="screen">
  <video id="cinema" playsinline controls aria-label="${label}, on-screen text with instrumental music" src="brief.mp4?v=2" poster="0.webp">Use the text version below.</video>
  <div class="transport"><button id="reader" aria-expanded="false" aria-controls="copy">Read text</button>
@@ -92,7 +155,14 @@ async function watch(enterMeeting){
    copy.append(p)
  }
  {let refs=document.createElement('p')
- refs.innerHTML='<a target="_blank" rel="noopener" href="https://www.federalreserve.gov/newsevents/pressreleases/monetary20070807a.htm">Aug 7 · Fed ↗</a> &nbsp; <a target="_blank" rel="noopener" href="https://www.federalreserve.gov/newsevents/pressreleases/monetary20070817b.htm">Aug 17 · Fed ↗</a> &nbsp; <a target="_blank" rel="noopener" href="https://www.bls.gov/news.release/archives/empsit_09072007.pdf">Sep 7 · BLS ↗</a>'
+ if(periodBrief){
+   const link=document.createElement('a')
+   link.href=periodBrief.source
+   link.target='_blank'
+   link.rel='noopener'
+   link.textContent='Earlier Fed decision · '+periodBrief.previous+' ↗'
+   refs.append(link)
+ }else refs.innerHTML='<a target="_blank" rel="noopener" href="https://www.federalreserve.gov/newsevents/pressreleases/monetary20070807a.htm">Aug 7 · Fed ↗</a> &nbsp; <a target="_blank" rel="noopener" href="https://www.federalreserve.gov/newsevents/pressreleases/monetary20070817b.htm">Aug 17 · Fed ↗</a> &nbsp; <a target="_blank" rel="noopener" href="https://www.bls.gov/news.release/archives/empsit_09072007.pdf">Sep 7 · BLS ↗</a>'
  copy.append(refs)}
  }catch{copy.innerHTML='<button onclick="start()">Read the newspaper briefing</button>'}
 }
@@ -108,10 +178,15 @@ function report(i){
 function briefing(){
  if(!allowed)return trailer()
  choice=pred=null
- if(opening.target!==525){
-   page('Briefing · '+dates[0],`<h2 class="headline">You take the chair at ${rate(opening.target)}</h2>
-    <p>The Fed’s previous decisions set your starting rate. The print shop’s last loan quote was ${pct(opening.loan)}. Will your next vote bring it down?</p>
-    ${primary('Enter the meeting','vote()')}`)
+ if(periodBrief){
+   page('Briefing · '+dates[0],`<h2 class="headline">${rounds[0].title}</h2>
+     <div class="filmchoice"><button class="primary" onclick="watch(true)">${icon('play')} Watch briefing · 1:04</button>
+     <button onclick="vote()">Enter the meeting ${icon('arrow')}</button></div>
+     <div class="article"><img src="1.webp" alt=""><section>
+     <p>${rounds[0].scene}</p>
+     ${line('Opening target',rate(opening.target))}${line('Last loan quote',pct(opening.loan))}
+     <p>${periodBrief.carry}</p>
+</section></div>`)
    return
  }
  page('Briefing · '+dates[0],`<div class="dateline">Washington, D.C. &nbsp; · &nbsp; ${sep}</div><h2 class="headline">Credit tightens as hiring stalls</h2>
@@ -133,12 +208,10 @@ if(typeof IntersectionObserver!=='undefined'){
 const {moves,actual,dates,opening}=economy
 let {rounds,run,replay}=economy
 let liveShocks={},macroShocks={}
-const pct=n=>(n/100).toFixed(n%1===0?2:3)+'%'
 const cash=n=>'$'+n.toLocaleString('en-US',{maximumFractionDigits:2})
 const stepName=m=>m===0?'Hold':(m<0?'Cut ':'Raise ')+(Math.abs(m)/100).toFixed(2)
 const views=['Less concerned','Just as concerned','More concerned']
 let available=moves,purchases=null
-const rate=n=>n===25?'0–0.25%':pct(n)
 let archive=[],active=null,revision=null,allowed=false,pending=null
 let teaching=false,assigned=false,finished=false
 function actionLabel(){
