@@ -8,7 +8,7 @@ import {AuthSession} from '../src/lib/auth/session';
 import {createQueryClient} from '../src/lib/api/query';
 import {json,sessionTransport,tokens,vault} from './helpers';
 
-function mount(path:string, role='Student', assigned=false){
+function mount(path:string, role='Student', assigned=false,history:unknown[]=[]){
   const calls:string[]=[];
   let exists=assigned,finished=false;
   const api=new ApiClient('',undefined,sessionTransport(async(input,init)=>{
@@ -16,6 +16,7 @@ function mount(path:string, role='Student', assigned=false){
     calls.push(p);
     if(p.endsWith('/auth/refresh'))return json(tokens(role));
     if(p.endsWith('/learning')||p.endsWith('/teaching'))return json([{id:'room',name:'Economics'}]);
+    if(p.endsWith('/progress'))return json(history);
     if(p.endsWith('/profile'))return json({displayName:'Student'});
     if(p.endsWith('/mine')||p.endsWith('/results'))return json({assigned:exists,enabled:assigned,finished,votes:[]});
     if(p.endsWith('/assignment')){exists=true;assigned=JSON.parse(String(init?.body)).enabled;finished=!!JSON.parse(String(init?.body)).finished;return json({enabled:assigned})}
@@ -100,4 +101,37 @@ it('filters by concept and overlapping years without launching planned simulatio
   fireEvent.click(screen.getByText('View scenario →'));
   expect(screen.getByTitle('The Financial Crisis')).toBeVisible();
   expect(calls.some(p=>p.includes('/oil/')||p.includes('/stagflation/'))).toBe(false);
+});
+
+it('keeps saved work visible without counting partial runs or joining streaks across classes',async()=>{
+  const row={scenario:'2007',enabled:true,finished:false,first:2,last:3,room:'a',classroom:'Macro',
+    score:2,forecasts:[{predicted:0,outcome:0},{predicted:2,outcome:2}]};
+  const calls=mount('/student/progress','Student',false,[
+    row,
+    {...row,room:'b',classroom:'Trade',score:0,last:2,forecasts:[{predicted:0,outcome:1}],finished:true,enabled:false},
+    {...row,room:'c',classroom:'Money',score:null,forecasts:[{predicted:1,outcome:1}]},
+  ]);
+  await screen.findByText('67%');
+  expect(screen.getByText('2 / 3')).toBeVisible();
+  expect(screen.getByText('0 / 1 correct')).toBeVisible();
+  expect(screen.getByText('1 / 2 saved')).toBeVisible();
+  expect(screen.getByText('Best streak').querySelector('strong')).toHaveTextContent('2');
+  expect(calls.filter(p=>p.includes('/chairman/'))).not.toContainEqual(expect.stringMatching(/results|votes|teaching/));
+  fireEvent.change(screen.getByRole('combobox',{name:'Class'}),{target:{value:'c'}});
+  expect(screen.getByText('Forecast accuracy')).toBeVisible();
+  expect(screen.getByRole('link',{name:'Open scenario →'})).toHaveAttribute('href','/student?room=c&scenario=2007');
+  fireEvent.click(screen.getByText(/Review forecasts/));
+  expect(screen.getByText('Oct 31, 2007')).toBeVisible();
+  expect(screen.getByText('✓ Stayed flat')).toBeVisible();
+});
+it('shows a useful empty profile without making classroom requests',async()=>{
+  const calls=mount('/student/progress');
+  await screen.findByText('No assignments yet');
+  expect(calls).toContain('/api/v1/chairman/progress');
+  expect(calls.some(p=>p.endsWith('/learning'))).toBe(false);
+});
+it('keeps the student progress page out of the professor workspace',async()=>{
+  const calls=mount('/student/progress','Instructor');
+  await screen.findByText('This workspace is unavailable to your account');
+  expect(calls).not.toContain('/api/v1/chairman/progress');
 });
