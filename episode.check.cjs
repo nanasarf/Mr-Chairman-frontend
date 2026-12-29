@@ -506,3 +506,55 @@ assert.doesNotMatch(tally,/Dec 11/)
 assert.equal(evaluate('pulseSummary({...active,from:2},run(active.votes))'),'')
 assert.equal(sent.length,posted)
 console.log('Forecast horizons, purchase offsets, skipped meetings, replay and grade isolation passed')
+
+// Counterfactuals must remain inside the professor's policy menu.
+const alternative=evaluate('policyAlternative')
+for(const policy of [31,15,14,7,6,12]){
+ for(let first=1;first<=14;first++){
+   const model=creditModel({first,last:first,policy},{1:25})
+   const feasible=model.moves.filter(move=>model.opening.target+move>=25)
+   for(const move of feasible)for(const purchases of model.rounds[0].qe?[false,true]:[null]){
+     const votes=[{move,purchases,forecast:0}]
+     for(let goal=0;goal<4;goal++){
+       const alt=alternative(model,votes,0,goal)
+       if(!alt){
+         assert.equal(feasible.length,1)
+         assert.equal(purchases,null)
+         continue
+       }
+       assert.ok(feasible.includes(alt.move))
+       assert.ok(alt.move!==move||alt.purchases!==purchases)
+       assert.equal(alt.margin,model.rounds[0].margin-(alt.purchases?25:0))
+       assert.equal(alt.previous,model.opening)
+     }
+   }
+ }
+}
+const rationaleBefore=sent.length
+el.value='0'
+const withReason=attemptVote()
+delete el.value
+assert.equal(sent.length,rationaleBefore+1)
+assert.equal('reason' in withReason.vote,false)
+assert.equal(evaluate('pending.reason.goal'),0)
+failReceipt(withReason)
+evaluate('retryVote()')
+confirmReceipt(sent.at(-1))
+assert.equal(evaluate('active.reasons[0].goal'),0)
+assert.doesNotMatch(evaluate('policyPulse(run(active.votes)[0])'),/Another available vote/)
+evaluate("active.stage='effect';active.reasons[0].risk=1;recordPulse(0,null)")
+assert.match(el.innerHTML,/Another available vote/)
+assert.match(el.innerHTML,/Risk falls/)
+assert.equal(evaluate('reasonSummary({...active,from:1},run(active.votes))'),'')
+assert.equal(evaluate('reasonSummary({votes:active.votes},run(active.votes))'),'')
+el.value='2'
+const conflictReason=attemptVote()
+delete el.value
+notify({...init,votes:[{...conflictReason.vote,move:-25}]})
+assert.equal(evaluate('active.reasons'),undefined)
+console.log('Policy menus, rate floor, shocks, reasoning retries, delayed reveal and competing votes passed')
+assert.equal(alternative(creditModel({policy:31}),[{move:-50,forecast:0}],0,0).move,0)
+// A rate increase offset by purchases matches the baseline macro stance.
+// Choose an alternative that produces a different employment outcome.
+const qeComparison=alternative(support,[{move:25,purchases:true,forecast:0}],0,0)
+assert.notEqual(indicators.impulse(qeComparison).unemployment,0)
