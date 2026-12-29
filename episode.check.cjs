@@ -558,3 +558,49 @@ assert.equal(alternative(creditModel({policy:31}),[{move:-50,forecast:0}],0,0).m
 // Choose an alternative that produces a different employment outcome.
 const qeComparison=alternative(support,[{move:25,purchases:true,forecast:0}],0,0)
 assert.notEqual(indicators.impulse(qeComparison).unemployment,0)
+
+// Practice events use the prior state only. A bank shock changes the current
+// quote, not the target, the next margin or the submitted macroeconomic path.
+let stressWindows=0
+for(let first=1;first<=14;first++)for(let last=first;last<=14;last++){
+ const model=creditModel({first,last,policy:31})
+ const votes=model.rounds.map(r=>({move:0,forecast:1,purchases:r.qe?true:null}))
+ const before=model.run(votes),after=model.stress.run(votes)
+ assert.ok(after.some(r=>r.event))
+ assert.deepEqual(macro.path(model.rounds,before),macro.path(model.rounds,after))
+ for(const [n,row] of after.entries()){
+   assert.deepEqual(row.event??null,model.stress.eventAt(row.previous,n))
+   assert.equal(row.annualLoan-before[n].annualLoan,(row.event?.bp??0)*10)
+   assert.equal(row.annualSaving,before[n].annualSaving)
+   assert.ok(!row.event||!row.previous.event)
+   assert.deepEqual(model.stress.run(votes.slice(0,n+1))[n],row)
+ }
+ assert.deepEqual(model.run(votes),before)
+ stressWindows++
+}
+assert.equal(stressWindows,105)
+const stressRun=(move,model=creditModel())=>model.stress.run([move,0,0].map(move=>({move,forecast:1})))
+assert.equal(stressRun(-50)[1].event.bp,50)
+assert.equal(stressRun(25)[1].event.bp,25)
+assert.equal(stressRun(0)[1].event.bp,-50)
+assert.equal(stressRun(0,creditModel({first:8,last:10}))[1].event.bp,-25)
+assert.equal(support.stress.run([{move:0,purchases:true,forecast:0},{move:0,purchases:true,forecast:0}])[1].event.title,'Investors return')
+for(const model of [creditModel({shockMeeting:2,shockBp:-25}),creditModel({},{2:50}),creditModel({},{},{2:{kind:'demand',bp:-25}})]){
+ const rows=stressRun(-50,model)
+ assert.equal(rows[1].event,undefined)
+ assert.ok(rows[2].event)
+}
+assert.equal(canStress(creditModel({first:8,last:8},{1:25}).rounds),false)
+const beforeStressPosts=sent.length
+evaluate("pending=null;active=null;archive=[{votes:[0,0,0].map(move=>({move,forecast:1}))}];allowed=false;stressTest()")
+assert.equal(evaluate('active'),null)
+evaluate("allowed=true;stressTest();choice=0;pred=0;castVote();revision=0;assess();vote()")
+assert.match(el.innerHTML,/Refinancing rush/)
+evaluate('choice=2;pred=2;castVote();vote();choice=2;pred=1;castVote();finishRun()')
+assert.equal(evaluate('archive.length'),2)
+assert.match(evaluate('stressPanel(1,attemptRows(archive[1]))'),/500 more/)
+evaluate('branch(1,1)')
+assert.match(el.innerHTML,/Refinancing rush/)
+assert.equal(evaluate('archive[0].votes[0].move'),0)
+assert.equal(sent.length,beforeStressPosts)
+console.log('105 stress windows, class overrides, deterministic retries and grade isolation passed')
