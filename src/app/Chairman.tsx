@@ -10,7 +10,7 @@ import {Library} from './Library';
 import {playable} from './scenarios';
 type Scenario=typeof playable[number];
 type Room={id:string;name:string};
-type Vote={student:string;meeting:number;move:number;forecast:number;concern:number|null};
+type Vote={purchases?:boolean|null;student:string;meeting:number;move:number;forecast:number;concern:number|null};
 type Progress={rules?:Rules;assigned:boolean;enabled:boolean;finished:boolean;instructions:string;votes:Vote[];scores?:Record<string,number>};
 type Member={participantUserId:string;displayName?:string|null;userName:string|null};
 export function studentName(m:Member){
@@ -93,7 +93,7 @@ function Entry({scenario,room,teaching,results}:{scenario:Scenario;room?:Room;te
       finished:action==='finish',instructions,rules:instructions!==undefined&&!locked?draft:undefined}}),
     onSuccess:async()=>{await query.refetch();modal.current?.close()}
   });
-  const open=(next:Action)=>{update.reset();setDraft(rules);setAction(next);modal.current?.showModal()};
+  const open=(next:Action)=>{update.reset();setDraft(next==='assign'?{...defaults,last:scenario.meetings.length,policy:31}:rules);setAction(next);modal.current?.showModal()};
   const editing=action==='assign'||action==='edit';
   const label={assign:'Assign simulation',edit:'Save changes',pause:'Pause assignment',resume:'Resume assignment',finish:'Mark as finished'}[action];
   const status=data?.finished?'Finished':data?.enabled?'Active':data?.assigned?'Paused':'Unassigned';
@@ -162,6 +162,7 @@ function Results({room,scenario,data,status,open}:{room:Room;scenario:Scenario;d
         <b>{dates[v.meeting-1]}</b>
         <span>{v.move===0?'Hold':(v.move>0?'Raise ':'Cut ')+Math.abs(v.move)+' bp'}</span>
         <span>Loan forecast · {['Fall','Flat','Rise'][v.forecast]}</span>
+        {v.purchases!=null&&<span>Purchases · {v.purchases?'Active':'Off'}</span>}
         {v.meeting===2&&v.concern!=null&&<span>Hiring concern · {['Lower','Unchanged','Higher'][v.concern]}</span>}
       </div>)}
     </details>)}
@@ -178,7 +179,7 @@ function Episode({url,scenario,teaching,progress,manage,refresh}:{url:string;sce
   const {api}=useRuntime();
   const latest=useRef({manage,refresh});
   latest.current={manage,refresh};
-  const rules=progress?.rules??defaults;
+  const rules=progress?.assigned?progress.rules??defaults:{...defaults,last:scenario.meetings.length,policy:31};
   const src=scenario.src+'?'+new URLSearchParams(Object.entries(rules).map(([k,v])=>[k,String(v)]));
   const enabled=!teaching&&!!progress?.enabled;
   useEffect(()=>{

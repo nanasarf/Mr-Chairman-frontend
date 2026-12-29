@@ -16,9 +16,11 @@ export type Listing = {
 export const library: Listing[] = [
   {
     id:'2007', title:'The Financial Crisis', concepts:['Monetary Policy'], years:[2007,2009],
-    keywords:'housing bubble subprime bank crash Fed Federal Reserve Before the Vote Great Recession',
-    episode:{src:'/before-the-vote.html', meetings:['Sep 18','Oct 31','Dec 11'],
-      scope:'Sep–Dec 2007', difficulty:'Introductory', minutes:10}
+    keywords:'housing bubble subprime bank crash Fed Federal Reserve Before the Vote Great Recession Bear Stearns Lehman quantitative easing',
+    episode:{src:'/before-the-vote.html', meetings:['Sep 18, 2007','Oct 31, 2007','Dec 11, 2007',
+      'Jan 22, 2008','Jan 30, 2008','Mar 18, 2008','Apr 30, 2008','Sep 16, 2008','Oct 8, 2008',
+      'Oct 29, 2008','Dec 16, 2008','Mar 18, 2009','Jun 24, 2009','Dec 16, 2009'],
+      scope:'8 chapters', difficulty:'Introductory', minutes:40}
   },
   {id:'depression', title:'The Great Depression', concepts:['Monetary Policy'], years:[1929,1933], keywords:'bank runs deflation'},
   {id:'stagflation', title:'Stagflation', concepts:['Monetary Policy'], years:[1973,1975], keywords:'inflation unemployment'},
