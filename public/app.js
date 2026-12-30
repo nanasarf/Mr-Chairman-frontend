@@ -644,6 +644,7 @@ function vote(){
  <aside class="docket">
  <button class="to-ballot" onclick="focusBallot()">Go to vote ↓</button>
  ${marketBrief(attemptModel(active),history)}
+ ${local?.cafe?`<p class="cafe-carry">Café · ${cash(local.cafe.nextPrice)} base price · ${local.cafe.expanded?14:10} seats. ${local.cafe.helper?'A helper brings home $20.':'The owner works alone.'}</p>`:''}
  ${jobsUpdate(rounds,n)}
  ${shopUpdate(history,prev,margin)}
  ${local?`<p class="local-carry">${local.shift?'Last shift’s wages brought in a flyer order.':'No extra shift last time. No new order from worker spending.'} ${local.streak===1?'One more affordable quote brings back a client.':local.streak>1?'Another affordable quote keeps the returning client.':''}</p>`:''}
@@ -880,6 +881,25 @@ function marketTape(model,rows){
  <p>The model prices a $100 zero-coupon bond two years from maturity before and after each vote. Yield tracks the expected or chosen rate plus 50 bp, less 25 bp during purchases. The credit premium uses the bank’s margin before purchase support.</p>
  <p>Stocks start at 100. A one-point rise in yield costs 2% and a one-point rise in the premium costs 1.5%. A demand shock adds its signed size in percent. These fictional prices are ungraded.</p></details></div>`
 }
+function cafeView(c){
+ if(!c)return ''
+ const capacity=c.invest?'Four more seats next round':c.expanded?'Expanded café':c.ready?'Sold out twice, but borrowing costs exceed 7%':c.full?'First sellout':''
+ const action=c.helper?'Books a helper':'Owner works alone'
+ const price=c.nextPrice===c.price?'Price holds at':c.nextPrice>c.price?'Price rises to':'Price falls to'
+ return `<section class="cafe-week" aria-label="Household and café">
+ <div><small>Household · Weekly budget</small><strong>${cash(c.spent)} spent · ${cash(c.saved)} saved</strong>
+ <div class="budget-meter" aria-hidden="true"><i style="width:${100*c.spent/c.budget}%"></i></div>
+ <span>${cash(c.budget)} available · ${c.meals} meals at ${cash(c.price)}</span></div>
+ <div><small>Neighborhood café</small><strong>${c.sales} of ${c.seats} seats · ${action}</strong>
+ <div class="seat-meter" aria-hidden="true">${Array.from({length:c.seats},(_,i)=>`<i class="${i<c.meals?'family':i<c.sales?'other':''}"></i>`).join('')}</div>
+ <span>${c.meals} household + ${c.other} other diners · ${price} ${cash(c.nextPrice)}${capacity?' · '+capacity:''}</span></div>
+ <details><summary>Follow the money</summary>
+ <p>${c.wages?'Last round’s work added '+cash(c.wages)+' to the $80 budget.':'The household starts with $80 and no extra wages.'} It reserves ${cash(c.reserve)} and saves what’s left after buying whole meals. ${c.meals<c.wanted?'The café ran out of seats.':''}</p>
+ <details><summary>Classroom rules · Ungraded</summary>
+ <p>One sample week per meeting. Each print or café shift adds $20 next time. Savings start at $20, plus $15 for deposit rates of 3% or more. An unemployment shock moves the reserve by $10.</p>
+ <p>Two other diners get priority. Demand shocks change that count by one. Inflation shocks move prices by $1. Sellouts raise the next base price by $1. At 70% occupancy or less it falls $1, within $5–$8.</p>
+ <p>Ten diners trigger a shift. After two straight sellouts, a loan rate of 7% or less lets the café add four seats once.</p></details></details></section>`
+}
 function localResult(row,m){
  if(!m)return ''
  const reason=!row.affordable?'The loan exceeds the shop’s budget.':
@@ -891,7 +911,7 @@ function localResult(row,m){
  <div><p>${reason} ${m.workers?'Last meeting’s extra shift brought in an order from a local merchant.':''}</p>
  <details><summary>Where orders come from</summary>
  <p>Each meeting starts with one order. The retiree places another at $1,000 or more in annual interest. Two or more consecutive affordable quotes bring back a client. After an extra shift, workers spend locally and a merchant orders flyers at the next meeting. A demand shock adds or cancels one order.</p>
- <p>These fictional orders affect staffing only. The press still depends on the $7,000 interest limit. Staffing is ungraded.</p></details></div></div>`
+ <p>These fictional orders affect shifts and local spending. The press still depends on the $7,000 interest limit. Staffing is ungraded.</p></details></div></div>${cafeView(m.cafe)}`
 }
 function neighborhoodReview(rows,timeline){
  if(!rows.length||!timeline)return ''

@@ -42,6 +42,29 @@ function canStress(rounds){
 
 // Fictional neighborhood orders per meeting, not national estimates. Rebuild
 // from the ballot chain so previews, retries and branches cannot share state.
+// One illustrative household and café week per meeting, not the elapsed time
+// between meetings. Last round's work and equipment affect this week's sales.
+function cafeWeek(row,round,prior){
+ const last=prior?.cafe
+ const shock=kind=>round.macroShock?.kind===kind?Math.sign(round.macroShock.bp):0
+ const wages=20*Number(!!prior?.shift)+20*Number(!!last?.helper)
+ const budget=80+wages
+ const reserve=20+(row.deposit>=300?15:0)+10*shock('unemployment')
+ const price=(last?.nextPrice??6)+shock('inflation')
+ const seats=last?.expanded?14:10
+ const other=2+shock('demand')
+ const wanted=Math.floor((budget-reserve)/price)
+ const meals=Math.min(wanted,seats-other)
+ const spent=meals*price
+ const sales=meals+other
+ const full=sales===seats
+ const ready=!last?.expanded&&full&&!!last?.full
+ const invest=ready&&row.affordable
+ const nextPrice=Math.max(5,Math.min(8,price+(full?1:sales<=seats*.7?-1:0)))
+ return {wages,budget,reserve,price,seats,other,wanted,meals,spent,saved:budget-spent,
+   sales,full,helper:sales>=10,ready,invest,expanded:invest||!!last?.expanded,nextPrice}
+}
+
 function localOrders(row,round,prior){
  const streak=row.affordable?(prior?.streak??0)+1:0
  const saver=row.annualSaving>=1000?1:0
@@ -49,7 +72,7 @@ function localOrders(row,round,prior){
  const repeat=streak>=2?1:0
  const demand=round.macroShock?.kind==='demand'?Math.sign(round.macroShock.bp):0
  const orders=1+saver+workers+repeat+demand
- return {streak,saver,workers,repeat,demand,orders,shift:row.affordable&&orders>=2}
+ return {streak,saver,workers,repeat,demand,orders,cafe:cafeWeek(row,round,prior),shift:row.affordable&&orders>=2}
 }
 
 // Scenario-owned relationships. A consumer only sees links whose endpoints

@@ -351,13 +351,13 @@ summary{cursor:pointer;font-weight:700;padding:12px 0}.print details{border-top:
 
 .local-result{display:grid;grid-template-columns:1fr 1fr;gap:12px 5%;border-top:1px solid #8886;padding:16px 0 4px;margin-top:16px}
 .local-result strong{display:block;font:26px/1.1 Head;margin:6px 0 10px}
-.local-result p,.docket .local-carry{font:14px/1.5 Inter;margin:0 0 10px}
+.local-result p,.docket :is(.local-carry,.cafe-carry){font:14px/1.5 Inter;margin:0 0 10px}
 .local-result summary,:is(.local-history,.market-history) summary{cursor:pointer;font:700 14px/1.5 Inter}
 .local-result details p{margin:10px 0 0}
 .order-strip{display:flex;flex-wrap:wrap;gap:5px}
 .order-strip span{padding:6px 8px;border-left:3px solid #6ad3ba;background:#63ccba18;font:700 12px Inter}
 .order-strip .lost{border-color:#e88568;background:#df775011}
-.docket .local-carry{border-left:2px solid #ffc76b;padding-left:12px}
+.docket :is(.local-carry,.cafe-carry){border-left:2px solid #ffc76b;padding-left:12px}
 :is(.local-history,.market-history){margin:24px 0;border-block:1px solid #948a78;padding:14px 0}
 :is(.local-history,.market-history)>details{padding:10px 0 0}
 :is(.local-history,.market-history) .local-result{margin-top:8px}
@@ -375,3 +375,16 @@ summary{cursor:pointer;font-weight:700;padding:12px 0}.print details{border-top:
 .market-history svg{color:#146055}
 .market-tape p{font:14px/1.5 Inter;margin:8px 0}
 @media(max-width:740px){.market-quotes{grid-template-columns:repeat(2,minmax(0,1fr))}.market-quotes b{font-size:26px}}
+
+.cafe-week{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 5%;border-top:1px solid #92897570;margin-top:14px;padding-top:16px;font:14px/1.5 Inter;--spent:#63caba;--other:#ffc76b}
+.cafe-week strong{display:block;font:26px/1.1 Head;margin:6px 0}
+.cafe-week span{font:13px/1.5 Inter}
+.cafe-week details{grid-column:1/-1}
+.cafe-week p{font:14px/1.5 Inter;margin:8px 0}
+.local-history .cafe-week{--spent:#166259;--other:#9a431d}
+.budget-meter,.seat-meter{height:10px;display:flex;gap:4px;margin:12px 0}
+.budget-meter,.seat-meter i{background:#948d8170}
+.budget-meter i,.seat-meter .family{background:var(--spent)}
+.seat-meter i{flex:1}
+.seat-meter .other{background:var(--other)}
+@media(max-width:700px){.cafe-week{grid-template-columns:minmax(0,1fr)}}
