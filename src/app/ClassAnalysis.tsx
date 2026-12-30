@@ -7,13 +7,18 @@ type Quarter={label:string;actual:number[];imposed:number[];metrics:{mean:number
 type Student={id:string;values:number[][]};
 type Report={meetings:Meeting[];quarters:Quarter[];students:Student[];score:number|null;skipped:number};
 type Names=Map<string,string>;
-const metrics=['Real GDP','CPI inflation','Unemployment'];
-const units=['Billions of chained 2017 dollars · annual rate','Year-over-year change in average CPI-U','Quarterly average unemployment rate'];
+const metrics=['Real GDP','CPI inflation','Unemployment','Consumer spending','Business investment','GDP growth'];
+const units=['Billions of chained 2017 dollars · annual rate','Year-over-year change in average CPI-U','Quarterly average unemployment rate',
+  'Real personal consumption · billions of chained 2017 dollars at an annual rate',
+  'Real private nonresidential fixed investment · billions of chained 2017 dollars at an annual rate',
+  'Real GDP change from the previous quarter · not annualized'];
+const outputTrend=(rate:number)=>Number(rate.toFixed(2))<0?'shrank':Number(rate.toFixed(2))>0?'grew':'was flat';
+const percentMetric=(index:number)=>index===1||index===2||index===5;
 const rate=(bp:number)=>(bp/100).toFixed(2)+'%';
 function format(value:number,index:number,delta=false){
-  const amount=Math.abs(value).toLocaleString('en-US',{minimumFractionDigits:index?2:1,maximumFractionDigits:index?2:1});
-  const sign=Number(value.toFixed(index?2:1))===0?'':value<0?'−':delta?'+':'';
-  return sign+(index?amount+(delta?' pp':'%'):'$'+amount+'B');
+  const amount=Math.abs(value).toLocaleString('en-US',{minimumFractionDigits:percentMetric(index)?2:1,maximumFractionDigits:percentMetric(index)?2:1});
+  const sign=Number(value.toFixed(percentMetric(index)?2:1))===0?'':value<0?'−':delta?'+':'';
+  return sign+(percentMetric(index)?amount+(delta?' pp':'%'):'$'+amount+'B');
 }
 
 export function ClassAnalysis({data,names}:{data:Progress;names:Names}){
@@ -84,16 +89,18 @@ function Comparison({report,names}:{report:Report;names:Names}){
     </div>
     <div className="metric-tabs">{metrics.map((name,i)=><button key={name} aria-pressed={index===i} onClick={()=>setMetric(i)}>{name}</button>)}</div>
     <p>{units[index]}</p>
+    {(index===3||index===4)&&<p>Each 1% GDP gap implies {index===3?'a 0.5% spending':'a 2% investment'} gap in this classroom model.</p>}
     <div className="analysis-key" aria-live="polite">
       <span>Class mean<b>{value(stat.mean)}</b></span>
       <span>Historical<b>{value(point.actual[index])}</b></span>
       {student&&<span className="student-line">{names.get(student.id)}<b>{value(student.values[q][index])}</b></span>}
       <span className="range-line">Class range<b>{value(stat.low)}{stat.high>stat.low?' – '+value(stat.high):''}</b></span>
     </div>
+    {index===5&&<p>Output {outputTrend(stat.mean)} on average across student runs and {outputTrend(point.actual[index])} historically.</p>}
     <Trend quarters={quarters} index={index} q={q} student={student}/>
     <label className="analysis-slider">{point.label}<input type="range" min={0} max={quarters.length-1} value={q}
       aria-label="Outcome quarter" aria-valuetext={point.label} onChange={e=>seek(+e.target.value)}/></label>
-    <p>Mean difference from history <strong>{delta(stat.mean-point.actual[index])}</strong> · Student policies {delta(stat.policy)} · Class shocks {delta(point.imposed[index])}{index!==0?' · pp = percentage points':''}</p>
+    <p>Mean difference from history <strong>{delta(stat.mean-point.actual[index])}</strong> · Student policies {delta(stat.policy)} · Class shocks {delta(point.imposed[index])}{percentMetric(index)?' · pp = percentage points':''}</p>
   </div>;
 }
 
@@ -103,7 +110,7 @@ function Trend({quarters,index,q,student}:{quarters:Quarter[];index:number;q:num
   const low=Math.min(...history,...series.map(s=>s.low));
   const high=Math.max(...history,...series.map(s=>s.high));
   const x=(i:number)=>104+604*i/(quarters.length-1);
-  const tick=(value:number)=>index?value.toFixed(2)+'%':Math.round(value).toLocaleString('en-US');
+  const tick=(value:number)=>percentMetric(index)?value.toFixed(2)+'%':Math.round(value).toLocaleString('en-US');
   const y=(v:number)=>160-140*(v-low)/(high-low||1);
   const points=(values:number[])=>values.map((v,i)=>x(i)+','+y(v));
   const upper=points(series.map(s=>s.high)),lower=points(series.map(s=>s.low));
@@ -112,6 +119,7 @@ function Trend({quarters,index,q,student}:{quarters:Quarter[];index:number;q:num
       <path d={'M104 '+y(v)+'H708'} stroke="#373d48"/>
       <text x="92" y={y(v)+6} textAnchor="end">{tick(v)}</text>
     </g>)}
+    {index===5&&low<0&&high>0&&<path d={'M104 '+y(0)+'H708'} stroke="#babec6" strokeDasharray="2 4"/>}
     <polygon points={upper.concat(lower.reverse()).join(' ')} fill="#edac4933"/>
     <polyline points={points(series.map(s=>s.mean)).join(' ')} stroke="#ffc366" strokeWidth="4"/>
     {student&&<polyline points={points(student.values.map(v=>v[index])).join(' ')} stroke="#c1abff" strokeWidth="3"/>}
