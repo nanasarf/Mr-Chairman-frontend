@@ -978,3 +978,33 @@ console.log('Workbook restoration, save ordering and stale-tab protection passed
  }
  console.log('Fiscal relief, currency, delayed foreign responses and 210 scenario timelines passed')
 }
+
+{
+ const render=evaluate('district'),reviewCity=evaluate('districtReview')
+ const snapshot=sent.length
+ for(let first=1;first<=14;first++)for(let last=first;last<=14;last++){
+   const base=configure({first,last,policy:31})
+   for(const model of [base,base.stress]){
+     const votes=model.rounds.map(r=>({move:0,forecast:1,purchases:r.qe?true:null}))
+     const before=model.replay(votes)
+     const timeline=model.neighborhood(before.history)
+     const prices=model.markets.path(before.history)
+     timeline.forEach(({orders,cafe,shift},i)=>{
+       const rows=before.history.slice(0,i+1)
+       const html=render(model,rows)
+       assert.doesNotMatch(html,/undefined|NaN|Infinity|Historical/)
+       assert.equal((html.match(/class="district-arrival"/g)||[]).length,cafe.sales)
+       assert.equal((html.match(/class="district-seat"/g)||[]).length,cafe.seats)
+       assert.equal((html.match(/class="district-page"/g)||[]).length,orders)
+       assert.equal((html.match(/class="district-ship"/g)||[]).length,first+i>=9?2:0)
+       assert.ok(html.includes('STOCKS '+prices[i].stocks.toFixed(2)))
+       assert.ok(html.includes(shift?'EXTRA SHIFT':'REGULAR HOURS'))
+       assert.equal(html,render(model,model.run(votes.slice(0,i+1))))
+     })
+     assert.equal(reviewCity(0,model,before.history).includes('type="range"'),last>first)
+     assert.deepEqual(model.replay(votes),before)
+   }
+ }
+ assert.equal(sent.length,snapshot)
+ console.log('Waterfront rendering, conditional trade, replay and score isolation passed across 210 timelines')
+}
