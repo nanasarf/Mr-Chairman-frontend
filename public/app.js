@@ -217,7 +217,8 @@ let teaching=false,assigned=false,finished=false
 // A workbook only contains optional inputs. Official votes always come from /mine.
 let practiceRevision=null,writing=null,queued=false,blocked=false
 function practiceLabel(){
- return practiceRevision===null?'Practice · Resets on reload':allowed?'Ungraded · Professor sees a summary':'Practice · Changes won’t save'
+ if(!allowed)return 'Practice · Read only'
+ return practiceRevision===null?'Practice · Resets on reload':'Ungraded · Professor sees a summary'
 }
 function packAttempt(a,original=false){
  a.learningSeed??=Math.floor(Math.random()*81)
@@ -289,6 +290,7 @@ window.addEventListener('message', event=>{
  if(msg?.type==='chairman:practice-receipt'){practiceReceipt(msg);return}
  if(msg?.type==='chairman:pause-preview'){stopVideo();return}
  if(msg?.type==='chairman:init'){
+   const wasAllowed=allowed
    teaching=!!msg.teaching
    assigned=!!msg.assigned
    finished=!!msg.finished
@@ -339,6 +341,11 @@ window.addEventListener('message', event=>{
      if(box.open)box.close()
    }
    restorePractice(msg)
+   if(wasAllowed!==allowed&&box.open&&!pending){
+     const reviewIndex=get('learning')?.dataset?.review
+     if(reviewIndex!=null&&archive[reviewIndex])review(Number(reviewIndex))
+     else if(!allowed)box.close()
+   }
    save()
  }
  if(msg?.type==='chairman:receipt'&&pending&&msg.id===pending.id){
@@ -777,6 +784,7 @@ function learningCase(rows,from=0,seed=0){
 }
 function learningPanel(k,rows){
  const a=archive[k],answers=a.answers??[]
+ if(!allowed&&answers.length<4)return '<small>Practice · Read only</small><p>'+answers.length+' of 4 questions answered.</p>'
  a.learningSeed??=Math.floor(Math.random()*81)
  const {index,forecast,cards}=learningCase(rows,a.from,a.learningSeed)
  const r=rows[index]
@@ -795,6 +803,7 @@ function learningPanel(k,rows){
    '<p>Forecasts earned '+forecast+' / 25. These four questions are worth another 75 points. Your class grade stays the same.</p>'
 }
 function answerLearning(k,i,j){
+ if(!allowed)return
  const a=archive[k]
  if(!a||i!==(a.answers?.length??0)||!Number.isInteger(j)||j<0||j>2)return
  const rows=attemptRows(a),c=learningCase(rows,a.from,a.learningSeed).cards[i]
@@ -887,7 +896,7 @@ function review(k){
  <section id="coach" aria-label="Personalized feedback">${coaching(k,rows)}</section>
  ${forecastReview(k,rows)}
  ${stressPanel(k,rows)}
- <section id="learning" tabindex="-1" aria-label="Practice debrief" aria-live="polite">${learningPanel(k,rows)}</section>
+ <section id="learning" data-review="${k}" tabindex="-1" aria-label="Practice debrief" aria-live="polite">${learningPanel(k,rows)}</section>
  ${reasonSummary(a,rows)}
  ${pulseSummary(a,rows)}
  ${outlook(k,rows)}
