@@ -1103,10 +1103,13 @@ function pulseBody(row,n,entry){
    'The combined stance is unchanged.'+(row.purchases==null?'':' In this model, purchases have the same effect as a quarter-point cut.'):
    (result[0].direction===2?'Easier credit lifts spending.':'Tighter credit slows spending.')+
    ' Output moves first. Inflation follows output in the second quarter and unemployment moves the other way.'
+ const spending=macro.spending(macro.impulse(row,horizon).output)
  return heading+comparison+(answers?'<strong>Practice · '+hits+' / 3 correct</strong>':'')+
    result.map(({direction,value},i)=>line(indicators[i]+(answers?' · You chose '+directionsMacro[answers[i]]:''),
     (answers?(direction===answers[i]?'✓ ':'× '):'')+directionsMacro[direction]+' · '+value)).join('')+
-   '<p>'+explanation+'</p><p>Model differences · pp = percentage points</p>'
+   '<p>'+explanation+'</p>'+line('Consumer spending',signed(spending.consumption,3)+'%')+
+   line('Business investment',signed(spending.investment,3)+'%')+
+   '<p>Model differences · pp = percentage points. Investment responds more strongly by design.</p>'
 }
 function policyPulse(row){
  const n=active.votes.length-1
@@ -1146,8 +1149,12 @@ function pulseSummary(attempt,rows){
    '<p>Your call → model difference from previous policy. Skipped meetings are excluded.</p>'+log.join('')+'</section>'
 }
 const indicators=['Real GDP','CPI inflation','Unemployment']
-const units=['Billions of chained 2017 dollars · annual rate','Year-over-year change in quarterly average CPI-U','Quarterly average of monthly unemployment rates']
-const measure=(number,index)=>index?number.toFixed(2)+'%':'$'+number.toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1})+'B'
+const outcomeNames=[...indicators,'Consumer spending','Business investment','GDP growth']
+const dollars='Billions of chained 2017 dollars · annual rate'
+const units=[dollars,'Year-over-year change in quarterly average CPI-U','Quarterly average of monthly unemployment rates',
+ 'Real personal consumption · '+dollars,'Real private nonresidential fixed investment · '+dollars,'Real GDP change from the previous quarter · not annualized']
+const percentMetric=i=>i===1||i===2||i===5
+const measure=(number,index)=>percentMetric(index)?number.toFixed(2)+'%':'$'+number.toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1})+'B'
 function originalPath(){
  return macro.path(rounds,run(archive[0].votes))
 }
@@ -1160,7 +1167,7 @@ function outlook(runIndex,rows){
     <button aria-pressed="true" onclick="compareWith(this)">Original submission</button>
     <button aria-pressed="false" onclick="compareWith(this)">History</button>
   </div>`:''}
-  <div class="metric-buttons">${indicators.map((name,i)=>`<button aria-pressed="${!i}" onclick="plotMetric(${i})">${name}</button>`).join('')}</div>
+  <div class="metric-buttons" role="group" aria-label="Economic indicators">${outcomeNames.map((name,i)=>`<button aria-pressed="${!i}" onclick="plotMetric(${i})">${name}</button>`).join('')}</div>
   ${rounds.some(r=>r.macroShock)?`<div class="shock-dates">${rounds.map((r,n)=>r.macroShock?`<button onclick="jumpQuarter('${r.id}')">${dates[n]} · ${eventName(r.macroShock)}</button>`:'').join('')}</div>`:''}
   <div id="metric-chart">${chartMarkup(points,0,points.length-1,runIndex?originalPath():null)}</div>
   <label class="period-slider">Quarter<input aria-label="Comparison quarter" aria-valuetext="${points.at(-1).label}" type="range" min="0" max="${points.length-1}" value="${points.length-1}" oninput="inspectQuarter()"></label>
@@ -1169,7 +1176,8 @@ function outlook(runIndex,rows){
   <p>The model compares your rate with the Fed’s, weighted by days. It treats active purchases as 0.25 percentage points of easing on either path. The final gap lasts through two more quarters. Bank-specific shocks affect the printer only.</p>
   <p>One percentage point of easier policy for a quarter raises next quarter’s modeled GDP level by 0.22%. A 1% output gain raises inflation by 0.16 percentage points and lowers unemployment by 0.40 points one quarter later. GDP and inflation effects retain 60% each quarter. These are teaching assumptions.</p>
   ${rounds.some(r=>r.macroShock)?'<p>Shocks enter once in their meeting quarter and add together. Demand moves GDP, then prices and hiring. Direct inflation and unemployment shocks affect only their own indicator. Each direct shock retains 60% per quarter. Loan forecast scores are independent of these shocks.</p>':''}
-  <p>US data via FRED · <a href="https://fred.stlouisfed.org/series/GDPC1" target="_blank" rel="noopener">BEA real GDP ↗</a> · <a href="https://fred.stlouisfed.org/series/CPIAUCNS" target="_blank" rel="noopener">BLS CPI-U ↗</a> · <a href="https://fred.stlouisfed.org/series/UNRATE" target="_blank" rel="noopener">BLS unemployment ↗</a></p>
+  <p>For each 1% gap in GDP, the model assumes a 0.5% gap in spending and a 2% gap in investment, in the same direction. These are illustrative responses, not extra amounts added to GDP. Growth compares consecutive quarters on each path. For growth, shocks are measured first, then the effect of policy with those shocks in place.</p>
+  <p>US data via FRED · <a href="https://fred.stlouisfed.org/series/GDPC1" target="_blank" rel="noopener">BEA real GDP ↗</a> · <a href="https://fred.stlouisfed.org/series/PCECC96" target="_blank" rel="noopener">BEA consumption ↗</a> · <a href="https://fred.stlouisfed.org/series/PNFIC1" target="_blank" rel="noopener">BEA investment ↗</a> · <a href="https://fred.stlouisfed.org/series/CPIAUCNS" target="_blank" rel="noopener">BLS CPI-U ↗</a> · <a href="https://fred.stlouisfed.org/series/UNRATE" target="_blank" rel="noopener">BLS unemployment ↗</a></p>
   </details>
  </section>`
 }
@@ -1186,37 +1194,43 @@ function compareWith(button){
  button.parentElement.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b===button))
  inspectQuarter()
 }
+function outputTrend(rate){
+ const rounded=Number(rate.toFixed(2))
+ return rounded<0?'shrank':rounded>0?'grew':'was flat'
+}
 function readout(point,i,original){
- const delta=value=>i?signed(value)+' pp':signed(value,1)+'B'
+ const trend=i===5?`<p class="attribution">Output ${outputTrend(point.model[i])} in ${original?'practice':'your model'} and ${outputTrend(original?original.model[i]:point.actual[i])} ${original?'in your original run':'historically'}.</p>`:''
+ const delta=value=>percentMetric(i)?signed(value)+' pp':signed(value,1)+'B'
  if(original){
    const diff=point.model[i]-original.model[i]
    return `<div class="macro-values"><strong>${point.label}</strong><div>Practice<b>${measure(point.model[i],i)}</b></div><div>Original<b>${measure(original.model[i],i)}</b></div><div>Difference<b>${delta(diff)}</b></div></div>
-   <p class="attribution">Practice minus your original submission. Both runs use the same class shocks.</p>`
+   ${trend}<p class="attribution">Practice minus your original submission. Both runs use the same class shocks.</p>`
  }
- const direct=point.events.filter(e=>e.kind===['demand','inflation','unemployment'][i])
-   .reduce((total,e)=>total+e.bp/100,0)*(i?1:point.actual[0]/100)
+ const direct=point.events.filter(e=>e.kind===['demand','inflation','unemployment','demand','demand'][i])
+   .reduce((total,e)=>total+e.bp/100,0)*([point.actual[0]/100,1,1,point.actual[3]/200,point.actual[4]/50,0][i])
  const carried=point.imposed[i]-direct
- const breakdown=Math.abs(carried)>=(i?0.005:0.05)?
+ const breakdown=i!==5&&Math.abs(carried)>=(percentMetric(i)?0.005:0.05)?
    `<br>New shocks ${delta(direct)} · Earlier shocks ${delta(carried)}`:''
  const attribution=point.hasEvents?`<p class="attribution">Your policy <b>${delta(point.policy[i])}</b> · Class shocks <b>${delta(point.imposed[i])}</b>${breakdown}</p>`:''
 
  const diff=point.model[i]-point.actual[i]
- return `<div class="macro-values"><strong>${point.label}</strong><div>Model<b>${measure(point.model[i],i)}</b></div><div>Historical<b>${measure(point.actual[i],i)}</b></div><div>Difference<b>${delta(diff)}</b></div></div>${attribution}`
+ return `<div class="macro-values"><strong>${point.label}</strong><div>Model<b>${measure(point.model[i],i)}</b></div><div>Historical<b>${measure(point.actual[i],i)}</b></div><div>Difference<b>${delta(diff)}</b></div></div>${trend}${attribution}`
 }
 function chartMarkup(points,i,q,original=null){
  const series=points.map((p,n)=>({...p,reference:original?original[n].model:p.actual}))
  const values=series.flatMap(p=>[p.model[i],p.reference[i]])
- const tick=i?0.5:100
+ const tick=percentMetric(i)?0.5:i===4?25:100
  const low=Math.floor(Math.min(...values)/tick)*tick-tick/2
  const high=Math.ceil(Math.max(...values)/tick)*tick+tick/2
  const x=n=>84+590*n/(points.length-1)
  const y=v=>20+167*(high-v)/(high-low)
  const curve=(key,color,dash)=>`<polyline points="${series.map((p,n)=>x(n)+','+y(p[key][i])).join(' ')}" fill="none" stroke="${color}" stroke-linejoin="round" stroke-width="3.5" stroke-dasharray="${dash}"/>`
- return `<div class="macro-units">${units[i]}${i?" · pp = percentage points":""}</div>
+ return `<div class="macro-units">${units[i]}${percentMetric(i)?" · pp = percentage points":""}</div>
  <div id="macro-readout" aria-live="polite">${readout(points[q],i,original?.[q])}</div>
- <svg viewBox="0 0 720 229" role="img" aria-label="${indicators[i]}. Solid line for ${original?'practice':'your model'}, dashed line for ${original?'your original submission':'historical data'}. Use the quarter slider for exact values.">
- ${[high,(high+low)/2,low].map(v=>`<path d="M84 ${y(v)}H674" stroke="#bbb2a1"/><text x="75" y="${y(v)+6}" text-anchor="end">${i?v.toFixed(2)+'%':Math.round(v).toLocaleString('en-US')}</text>`).join('')}
+ <svg viewBox="0 0 720 229" role="img" aria-label="${outcomeNames[i]}. Solid line for ${original?'practice':'your model'}, dashed line for ${original?'your original submission':'historical data'}. Use the quarter slider for exact values.">
+ ${[high,(high+low)/2,low].map(v=>`<path d="M84 ${y(v)}H674" stroke="#bbb2a1"/><text x="75" y="${y(v)+6}" text-anchor="end">${percentMetric(i)?v.toFixed(2)+'%':Math.round(v).toLocaleString('en-US')}</text>`).join('')}
  ${points.map((p,n)=>n===0||n===points.length-1||(n%3===0&&points.length-1-n>1)?`<text x="${x(n)}" y="217" text-anchor="middle">${p.label}</text>`:'').join('')}
+ ${i===5&&low<0&&high>0?`<path d="M84 ${y(0)}H674" stroke="#40392f" stroke-dasharray="2 4"/>`:''}
  ${curve('model','#a0331d','none')}${curve('reference','#185c68','7 5')}
  <g id="macro-marker">${marker(series[q],i,x(q),y)}</g></svg>`
 }

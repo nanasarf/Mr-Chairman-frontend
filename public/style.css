@@ -84,7 +84,7 @@ summary{cursor:pointer;font-weight:700;padding:12px 0}.print details{border-top:
 .period-slider{max-width:900px;margin:auto;font-weight:bold}
 .period-slider input{flex:1;min-width:80px;height:34px;accent-color:#a0331d;cursor:pointer}
 .print .outlook p{font:16px/1.5 Inter;margin:10px 0}
-@media(max-width:620px){.macro-values{display:grid;grid-template-columns:1fr 1fr}.metric-buttons button{padding:9px 7px;font-size:12px}.outlook svg{font-size:19px}}
+@media(max-width:620px){.macro-values{display:grid;grid-template-columns:1fr 1fr}.metric-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}.metric-buttons button{min-height:44px;padding:9px 7px;font-size:12px}.outlook svg{font-size:19px}}
 .meeting .bulletin{display:block;padding:16px 20px;border-left:3px solid #ffc467;background:#ffbf4012;color:#fff4df;line-height:1.5}
 .bulletin strong{display:block;margin:4px 0;font-size:1.2rem}
 .shock-dates{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
