@@ -843,3 +843,43 @@ console.log('Workbook restoration, save ordering and stale-tab protection passed
  }
  console.log('Local orders, delayed spending, recovery, branching and 210 regular/stress replays passed')
 }
+
+{
+ const settings={first:8,last:10,policy:31}
+ const credit=configure(settings)
+ const votes=[-50,-25,0].map(move=>({move,forecast:1}))
+ const rows=credit.run(votes)
+ const [cut,expected,hold]=credit.markets.path(rows)
+ assert.equal(cut.forecast,0)
+ assert.equal(cut.change,-.5)
+ assert.ok(cut.price>cut.prePrice)
+ assert.equal(expected.forecast,-25)
+ assert.equal(expected.price,expected.prePrice)
+ assert.equal(hold.surprise,12.5)
+ assert.ok(hold.price<hold.prePrice)
+ const shock=configure(settings,{},{1:{kind:'demand',bp:-50}})
+ assert.equal(shock.markets.path(shock.run(votes))[0].stocks,99)
+ const floor=configure({first:12,last:13,policy:31})
+ const qe=floor.markets.path(floor.run([true,false].map(purchases=>({purchases,move:0,forecast:1}))))
+ assert.equal(qe[0].yieldBp-qe[0].before,-25)
+ assert.equal(qe[1].yieldBp-qe[1].before,25)
+ assert.equal(qe[0].premium,525)
+ assert.equal(qe[1].risk,-75)
+ for(let first=1;first<=14;first++)for(let last=first;last<=14;last++){
+   const standard=configure({first,last,policy:31})
+   for(const model of [standard,standard.stress]){
+     const ballots=model.rounds.map(r=>({move:0,forecast:1,purchases:r.qe?true:null}))
+     const before=model.replay(ballots)
+     const tape=model.markets.path(before.history)
+     tape.forEach((m,i)=>{
+       assert.ok(Object.values(m).every(Number.isFinite))
+       assert.equal(Math.sign(m.price-m.prePrice),Math.sign(m.before-m.yieldBp))
+       assert.ok(Math.abs(m.price*(1+m.yieldBp/10000)**2-100)<1e-9)
+       assert.equal(m.stocks,(i?tape[i-1].stocks:100)*(1+m.change/100))
+       assert.deepEqual(model.markets.path(model.run(ballots.slice(0,i+1))),tape.slice(0,i+1))
+     })
+     assert.deepEqual(model.replay(ballots),before)
+   }
+ }
+ console.log('Market expectations, bond repricing, risk, purchases and 210 market timelines passed')
+}
