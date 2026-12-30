@@ -712,3 +712,34 @@ console.log('Workbook restoration, save ordering and stale-tab protection passed
  assert.equal(sent.length,countBefore)
  console.log('Rate comparisons passed across all 105 windows in both regular and stress runs')
 }
+
+// Repeated reports and late starts are different. Only label a report as
+// unchanged if the student saw it during this assignment.
+{
+ const reportDays=['2007-09-07','2007-10-05','2007-12-07','2008-01-04','2008-01-04',
+   '2008-03-07','2008-04-04','2008-09-05','2008-10-03','2008-10-03',
+   '2008-12-05','2009-03-06','2009-06-05','2009-12-04']
+ const wire=evaluate('jobsUpdate'),known=evaluate('reportsBy'),dispatch=evaluate('shopDispatch')
+ let meetings=0
+ for(let first=1;first<=14;first++)for(let last=first;last<=14;last++){
+   const model=configure({first,last})
+   model.rounds.forEach((r,n)=>{
+     const items=known(r.id),index=first+n-1
+     const html=wire(model.rounds,n)
+     assert.equal(items.at(-1).date,reportDays[index])
+     assert.equal(html.includes('No new report'),n>0&&reportDays[index-1]===reportDays[index])
+     assert.equal((html.match(/href=/g)||[]).length,items.length)
+     for(const report of items){
+       assert.ok(report.date<r.id)
+       assert.ok(html.includes(report.url))
+     }
+     meetings++
+   })
+ }
+ const cheap=run([-50,-50].map(move=>({move,forecast:1})))
+ const costly=run([25,25].map(move=>({move,forecast:1})))
+ assert.match(dispatch(cheap,cheap.at(-1)),/back in reach.*\$250 under budget/)
+ assert.match(dispatch(costly,costly.at(-1)),/2 quotes over budget/)
+ assert.match(dispatch([],opening),/\$250 over budget/)
+ console.log(meetings,'dated briefings checked, including inherited rates and repeated releases')
+}
