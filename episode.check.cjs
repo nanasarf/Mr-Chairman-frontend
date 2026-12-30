@@ -660,6 +660,13 @@ evaluate('archive=[];active=null;practiceRevision=null')
 notify({...init,votes:classVotes,practiceRevision:2,workbook:savedWorkbook})
 assert.equal(evaluate('archive[0].answers.length'),2)
 assert.equal(evaluate('archive[0].learningSeed'),savedWorkbook.original.learningSeed)
+for(const finished of [false,true]){
+ notify({...init,votes:classVotes,enabled:false,finished,practiceRevision:2,workbook:savedWorkbook})
+ assert.doesNotMatch(evaluate('learningPanel(0,run(archive[0].votes))'),/learning-options/)
+ evaluate('answerLearning(0,2,2)')
+ assert.equal(evaluate('archive[0].answers.length'),2)
+}
+notify({...init,votes:classVotes,practiceRevision:2,workbook:savedWorkbook})
 evaluate('answerLearning(0,2,2)')
 const lastWrite=sent.at(-1)
 notify({type:'chairman:practice-receipt',id:lastWrite.id,conflict:true})
