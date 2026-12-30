@@ -388,3 +388,17 @@ summary{cursor:pointer;font-weight:700;padding:12px 0}.print details{border-top:
 .seat-meter i{flex:1}
 .seat-meter .other{background:var(--other)}
 @media(max-width:700px){.cafe-week{grid-template-columns:minmax(0,1fr)}}
+
+.spillovers{border-block:1px solid #988e7a66;margin:14px 0 0;padding:14px 0;--flow:#68cdbe}
+.market-history .spillovers{--flow:#11675c}
+.spillovers summary{cursor:pointer;font:700 14px/1.5 Inter}
+.spillovers small{display:block;margin-top:14px}
+.spillovers p{font:14px/1.45 Inter;margin:8px 0}
+.flow-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,325px),1fr));gap:10px 5%;margin-bottom:8px}
+.flow-columns h4{margin:7px 0;font:700 14px Inter}
+.flow-bar{display:grid;grid-template-columns:108px 1fr 58px;align-items:center;gap:6px;padding:5px 0;font:13px Inter;font-variant-numeric:tabular-nums}
+.flow-bar b{text-align:right}
+.flow-bar i{height:9px;position:relative;background:#91887640}
+.flow-bar i:before{content:"";position:absolute;left:50%;height:15px;top:-3px;border-left:1px solid currentColor}
+.flow-bar em{position:absolute;top:0;height:100%;background:var(--flow)}
+.spillovers+.market-tape{border:0;margin:0}

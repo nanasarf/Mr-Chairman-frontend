@@ -854,6 +854,38 @@ function marketBrief(model,history){
  const move=model.markets.expected(history)
  return `<p class="market-brief"><b>Market expectation · Model</b> ${move===0?'No rate change':Math.abs(move)+' bp '+(move<0?'cut':'increase')}. ${history.length?'Investors price in half your last move, within today’s limits.':'Investors start by expecting a hold.'}</p>`
 }
+function spilloverPanel(model,rows){
+ const s=model.spillovers?.path(rows).at(-1)
+ if(!s)return ''
+ const t=s.trade
+ const bar=(label,value,base=0)=>{
+   const gap=value-base,width=Math.min(50,Math.abs(gap)*12)
+   return `<div class="flow-bar"><span>${label}</span><i aria-hidden="true"><em style="width:${width}%;left:${gap<0?50-width:50}%"></em></i><b>${base?value.toFixed(2):signed(value)}</b></div>`
+ }
+ const shocks=s.privateGap-s.policy+s.stress-s.carry
+ const response=s.support?'Spending and tax relief offset part of the shortfall.':'No shortfall triggered fiscal support.'
+ const foreign=t?.foreignMove
+ return `<details class="spillovers">
+ <summary>${t?'Government & trade':'Government'} · Demand ${s.demand.toFixed(2)}</summary>
+ <small>Classroom model · Ungraded</small>
+ <p>${response} ${t?(s.net>0.005?'Trade added to demand.':s.net<-.005?'Trade reduced demand.':'Trade was roughly balanced.'):''}</p>
+ <div class="flow-columns"><div>
+ <h4>Demand changes · points</h4>
+ ${bar('Private demand',s.privateGap)}
+ ${bar('Public spending',s.spending)}
+ ${bar('Tax relief spent',.8*s.taxCut)}
+ ${t?bar('Net trade',s.net):''}
+ <p>Carried over ${signed(s.carry)} · Policy ${signed(s.policy)} · Credit pressure ${signed(-s.stress)}${Math.abs(shocks)>.001?' · Shocks '+signed(shocks):''} · Tax cut ${s.taxCut.toFixed(2)}</p>
+ </div>
+ ${t?`<div><h4>Trade indices · start at 100</h4>
+ ${bar('Dollar',t.dollar,100)}${bar('Exports',t.exports,100)}${bar('Imports',t.imports,100)}
+ <p>${foreign?('Our earlier imports were '+(foreign<0?'weak. The partner cut':'strong. The partner raised')+' its rate by 25 bp.'):'The trading partner held its rate.'} ${Math.abs(t.dollar-100)<.005?'':t.dollar>100?'A stronger dollar favors imports.':'A weaker dollar favors exports.'}</p></div>`:''}</div>
+ <details><summary>How the model works</summary>
+ <p>This separate demand index starts at 100. Half the last gap carries forward. A rate cut or new purchases lift demand. A credit premium above 4% weighs on it. Demand and unemployment shocks act in opposite directions.</p>
+ <p>For each of the first two points of shortfall, government adds 0.50 in purchases and cuts taxes by 0.25. Households spend 80% of tax relief.</p>
+ ${t?'<p>The partner sells what we import. Half the previous import gap affects its demand. Beyond a quarter point it adjusts rates. Relative rate moves and purchase changes move the dollar, with 60% of the previous gap retained. Exports follow partner demand and imports follow domestic demand. Each dollar index point subtracts 0.8 from exports and adds 0.6 to imports. Net trade contributes 15% of the difference.</p>':''}
+ <p>These are fictional policy responses. The historical GDP chart and graded loan forecasts stay separate.</p></details></details>`
+}
 function marketTape(model,rows){
  if(!model.markets)return ''
  const tape=model.markets.path(rows),m=tape.at(-1)
@@ -956,6 +988,7 @@ function reactionMap(attempt,row,compare=false,focus=null){
  ${branch(actor,0)}
  <div aria-live="polite">${nodes.map(n=>`<p data-reason="${n.id}" ${n===selected?'':'hidden'}>${n.label} · ${reactionReason(n)}</p>`).join('')}</div>
  ${nodes.some(n=>n.id==='shop')&&nodes.some(n=>n.id==='saver')?localResult(row,local):''}
+ ${spilloverPanel(scenario,[...prefix,row])}
  ${marketTape(scenario,[...prefix,row])}`
 }
 function inspectReaction(button){
@@ -971,8 +1004,15 @@ function compareRate(button,move){
  for(const option of button.parentElement.children)option.setAttribute('aria-pressed',String(option===button))
  get('slip').innerHTML=quoteSlip(selected,saved)
  const map=get('reactions')
- if(map?.querySelector)map.innerHTML=reactionMap(active,selected,selected.move!==saved.move,
-   map.querySelector('[aria-pressed=true]')?.dataset.reaction)
+ if(map?.querySelector){
+   const expanded=['.spillovers','.spillovers details'].filter(key=>map.querySelector(key)?.open)
+   map.innerHTML=reactionMap(active,selected,selected.move!==saved.move,
+     map.querySelector('[aria-pressed=true]')?.dataset.reaction)
+   for(const key of expanded){
+     const panel=map.querySelector(key)
+     if(panel)panel.open=true
+   }
+ }
 }
 function effect(){
  const rows=attemptRows(active),n=rows.length-1,r=rows[n],p=r.previous,final=n===rounds.length-1
@@ -1172,7 +1212,7 @@ function review(k){
  ${pulseSummary(a,rows)}
  ${neighborhoodReview(rows,attemptModel(a).neighborhood?.(rows))}
  ${attemptModel(a).markets?`<details class="market-history"><summary>Market reactions by meeting</summary>
- ${rows.map((r,i)=>`<details><summary>${dates[i]} · ${rate(r.target)}</summary>${marketTape(attemptModel(a),rows.slice(0,i+1))}</details>`).join('')}</details>`:''}
+ ${rows.map((r,i)=>`<details><summary>${dates[i]} · ${rate(r.target)}</summary>${spilloverPanel(attemptModel(a),rows.slice(0,i+1))}${marketTape(attemptModel(a),rows.slice(0,i+1))}</details>`).join('')}</details>`:''}
  ${outlook(k,rows)}
  <div class="split"><section>${graph(rows)}
  ${rows.map((r,i)=>line(dates[i],rate(r.target)+' / '+rate(actual[i]))).join('')}

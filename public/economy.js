@@ -17,6 +17,7 @@ const calendar=[
  ['2009-12-16',8,'A fragile recovery',25,375,'Activity is picking up, but employers remain reluctant to hire. The printer must decide whether to order the press.']
 ].map(([id,chapter,title,actual,margin,scene],i)=>({
  id,chapter,title,actual,margin,scene,qe:i>=11,
+ fiscal:id>='2008-09-16',trade:id>='2008-10-08',
  date:new Date(id+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}),
  source:id.replaceAll('-','')+(['2008-01-22','2008-12-16'].includes(id)?'b':'a')
 }))
@@ -127,6 +128,48 @@ function marketDesk(moves,rounds,opening){
  return Object.freeze({expected,path})
 }
 
+// An ungraded two-economy illustration. All indices reset at 100 for a new
+// assignment. Only observed votes, shocks and prior simulated flows enter it.
+function spilloverDesk(rounds,markets){
+ function path(rows){
+   const tape=markets.path(rows),result=[]
+   for(const [i,r] of rows.entries()){
+     const round=rounds[i],prior=result.at(-1)
+     if(!round.fiscal){result.push(null);continue}
+     const {premium,purchases}=tape[i]
+     const event=round.macroShock
+     const shock=k=>event?.kind===k?event.bp/100:0
+     const policy=-(r.move-purchases)/100
+     const stress=Math.max(0,(premium-400)/100)
+     const carry=((prior?.demand??100)-100)*.5
+     const privateGap=carry+policy-stress+shock('demand')-shock('unemployment')
+     // A shortfall triggers purchases and tax relief. Part of relief is saved.
+     const relief=Math.min(2,Math.max(0,-privateGap))
+     const spending=.5*relief,taxCut=.25*relief
+     const support=spending+.8*taxCut
+     const domestic=100+privateGap+support
+     let trade=null,net=0
+     if(round.trade){
+       const last=prior?.trade
+       // Our imports are the partner's exports. Its response arrives one
+       // meeting later, so there is no circular dependence on today's vote.
+       const foreignGap=.5*((last?.imports??100)-100)
+       const foreignMove=foreignGap<-.25?-25:foreignGap>.25?25:0
+       const foreignDemand=100+foreignGap-foreignMove/100
+       const dollar=100+.6*((last?.dollar??100)-100)+(r.move-purchases-foreignMove)/100
+       const exports=foreignDemand-.8*(dollar-100)
+       const imports=domestic+.6*(dollar-100)
+       net=.15*(exports-imports)
+       trade={foreignGap,foreignMove,foreignDemand,dollar,exports,imports}
+     }
+     result.push({policy,stress,carry,privateGap,spending,taxCut,support,domestic,trade,net,
+       demand:domestic+net})
+   }
+   return result
+ }
+ return Object.freeze({path})
+}
+
 function creditModel({first=1,last=3,policy=15,shockMeeting=0,shockBp=0}={},live={},macroShocks={}){
  if(!Number.isInteger(first)||!Number.isInteger(last)||first<1||last>calendar.length||last<first||
     ![31,15,14,7,6,12].includes(policy)||![-50,-25,0,25,50].includes(shockBp)||
@@ -179,8 +222,9 @@ function creditModel({first=1,last=3,policy=15,shockMeeting=0,shockBp=0}={},live
  const practice=createSimulation({id:'bank-stress',version:1,opening,rounds,
    advance:(previous,round,decision,index)=>advance(previous,round,decision,index,eventAt(previous,index))})
  const markets=marketDesk(moves,rounds,opening)
- const stress=Object.freeze({...practice,reactions:creditReactions,markets,neighborhood,moves,eventAt,run:decisions=>practice.replay(decisions).history})
- return Object.freeze({...engine,reactions:creditReactions,markets,neighborhood,stress,moves,dates:rounds.map(r=>r.date),actual:rounds.map(r=>r.actual),
+ const spillovers=spilloverDesk(rounds,markets)
+ const stress=Object.freeze({...practice,reactions:creditReactions,spillovers,markets,neighborhood,moves,eventAt,run:decisions=>practice.replay(decisions).history})
+ return Object.freeze({...engine,reactions:creditReactions,spillovers,markets,neighborhood,stress,moves,dates:rounds.map(r=>r.date),actual:rounds.map(r=>r.actual),
    run:decisions=>engine.replay(decisions).history})
 }
 const assignmentRules=typeof location==='undefined'||!location.search?{}:
