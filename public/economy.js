@@ -40,6 +40,22 @@ function canStress(rounds){
  return rounds.some((round,i)=>(i>0||rounds.length===1)&&!round.shock&&!round.macroShock)
 }
 
+// Scenario-owned relationships. A consumer only sees links whose endpoints
+// participate in this meeting. Rates are basis points, cash is annual dollars.
+function creditReactions(row,round,final){
+ const p=row.previous
+ const nodes=[
+  {id:'bank',from:'policy',label:'Bank',unit:'rate',value:row.loan,change:row.loan-p.loan,
+   margin:row.margin-p.margin,carry:(p.move??0)/2,pass:row.move/2,
+   shock:round.shock||row.event?.bp||0,purchases:row.purchases},
+  {id:'shop',from:'bank',label:'Print shop',unit:'cash',value:row.annualLoan,
+   change:row.annualLoan-p.loan*10,room:7000-row.annualLoan,final},
+  {id:'saver',from:'bank',label:'Retiree',unit:'cash',value:row.annualSaving,
+   change:row.annualSaving-p.deposit*5,deposit:row.deposit}
+ ]
+ return {actor:{id:'policy',label:'Your rate',value:row.target,change:row.move,unit:'rate'},nodes}
+}
+
 function creditModel({first=1,last=3,policy=15,shockMeeting=0,shockBp=0}={},live={},macroShocks={}){
  if(!Number.isInteger(first)||!Number.isInteger(last)||first<1||last>calendar.length||last<first||
     ![31,15,14,7,6,12].includes(policy)||![-50,-25,0,25,50].includes(shockBp)||
@@ -84,8 +100,8 @@ function creditModel({first=1,last=3,policy=15,shockMeeting=0,shockBp=0}={},live
  }
  const practice=createSimulation({id:'bank-stress',version:1,opening,rounds,
    advance:(previous,round,decision,index)=>advance(previous,round,decision,index,eventAt(previous,index))})
- const stress=Object.freeze({...practice,moves,eventAt,run:decisions=>practice.replay(decisions).history})
- return Object.freeze({...engine,stress,moves,dates:rounds.map(r=>r.date),actual:rounds.map(r=>r.actual),
+ const stress=Object.freeze({...practice,reactions:creditReactions,moves,eventAt,run:decisions=>practice.replay(decisions).history})
+ return Object.freeze({...engine,reactions:creditReactions,stress,moves,dates:rounds.map(r=>r.date),actual:rounds.map(r=>r.actual),
    run:decisions=>engine.replay(decisions).history})
 }
 const assignmentRules=typeof location==='undefined'||!location.search?{}:

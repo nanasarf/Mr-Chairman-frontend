@@ -842,6 +842,45 @@ function rateLab(attempt,r){
    `<button aria-pressed="${c.move===r.move}" onclick="compareRate(this,${c.move})">${rate(c.target)}${c.move===r.move?'<span>Your vote</span>':''}</button>`).join('')}</div>`}
  ${r.purchases==null?'':'<p>Purchases stay '+(r.purchases?'on':'off')+'.</p>'}</aside>`
 }
+function reactionReason(node){
+ const bp=v=>signed(v,Number.isInteger(v)?0:1)+' bp'
+ if(node.id==='bank'){
+   const terms=['This vote '+bp(node.pass),'earlier vote '+bp(node.carry),'bank margin '+bp(node.margin)]
+   return terms.join(' · ')+'.'+(node.shock?' The margin includes a '+bp(node.shock)+' lending shock.':'')+
+    (node.purchases?' Purchases reduce the margin by 25 bp.':'')
+ }
+ if(node.id==='shop'){
+   const room=node.room===0?'exactly at':cash(Math.abs(node.room))+(node.room>0?' below':' above')
+   return 'Interest on $100,000 is '+room+' the $7,000 budget. '+
+    (node.final?(node.room>=0?'The shop orders the press.':'The order stays on hold.'):
+     (node.room>=0?'The press is within reach.':'The press is out of reach.'))
+ }
+ if(node.id==='saver')return 'The bank pays '+pct(node.deposit)+' on $50,000. The savings rate follows your rate minus one percentage point, with a floor of zero.'
+ return ''
+}
+function reactionMap(attempt,row,compare=false,focus=null){
+ const scenario=attemptModel(attempt),i=attempt.votes.length-1
+ if(!scenario.reactions||i<0)return ''
+ const {actor,nodes}=scenario.reactions(row,scenario.rounds[i],i===scenario.rounds.length-1)
+ if(!nodes.length)return ''
+ const selected=nodes.find(n=>n.id===focus)||nodes[0]
+ function branch(n,depth){
+   const kids=nodes.filter(child=>child.from===n.id)
+   const change=n.change===0?'Unchanged':(n.change<0?'↓ ':'↑ ')+(n.unit==='cash'?cash(Math.abs(n.change)):Math.abs(n.change)+' bp')
+   const content=`<span>${n.label}</span><b>${n.unit==='cash'?cash(n.value):pct(n.value)}</b><em>${change}</em>`
+   const card=n===actor?`<div class="origin">${content}</div>`:
+    `<button type="button" data-reaction="${n.id}" aria-pressed="${n===selected}" onclick="inspectReaction(this)">${content}</button>`
+   return `<div class="reaction-step" style="--step:${depth}">${card}${kids.length?`<div class="reaction-fork">${kids.map(k=>branch(k,depth+1)).join('')}</div>`:''}</div>`
+ }
+ return `<small>${compare?'What if':'Your vote'} · Change since the last quote</small>
+ ${branch(actor,0)}
+ <div aria-live="polite">${nodes.map(n=>`<p data-reason="${n.id}" ${n===selected?'':'hidden'}>${n.label} · ${reactionReason(n)}</p>`).join('')}</div>`
+}
+function inspectReaction(button){
+ const root=button.closest('.reactions')
+ for(const option of root.querySelectorAll('button'))option.setAttribute('aria-pressed',String(option===button))
+ for(const text of root.querySelectorAll('[data-reason]'))text.hidden=text.dataset.reason!==button.dataset.reaction
+}
 function compareRate(button,move){
  if(!active||active.stage!=='effect'||!active.votes.length)return
  const cases=rateCases(active),selected=cases.find(c=>c.move===move)
@@ -849,6 +888,9 @@ function compareRate(button,move){
  const saved=cases.find(c=>c.move===active.votes.at(-1).move)
  for(const option of button.parentElement.children)option.setAttribute('aria-pressed',String(option===button))
  get('slip').innerHTML=quoteSlip(selected,saved)
+ const map=get('reactions')
+ if(map?.querySelector)map.innerHTML=reactionMap(active,selected,selected.move!==saved.move,
+   map.querySelector('[aria-pressed=true]')?.dataset.reaction)
 }
 function effect(){
  const rows=attemptRows(active),n=rows.length-1,r=rows[n],p=r.previous,final=n===rounds.length-1
@@ -865,6 +907,7 @@ function effect(){
  <details><summary>How the loan changes</summary><p>Half of each rate move reaches the shop now. The rest arrives one meeting later. The bank’s margin changes immediately and includes any purchase support. 100 bp = 1 percentage point.</p></details>
  </section>
  ${rateLab(active,r)}
+ <section class="reactions" id="reactions" aria-label="Who reacted">${reactionMap(active,r)}</section>
  <div class="follow-up">
  ${primary(final?'Reveal history':'Next meeting · '+dates[n+1],final?'finishRun()':'vote()')}
  <details class="extra-forecast" ${active.pulses?.[n]?'open':''}><summary>Forecast the wider impact · Optional</summary>

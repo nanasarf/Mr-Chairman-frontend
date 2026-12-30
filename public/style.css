@@ -315,3 +315,36 @@ summary{cursor:pointer;font-weight:700;padding:12px 0}.print details{border-top:
  .dispatch .meeting-lead p{line-height:1.4}
  .dispatch .meetings{margin-bottom:6px}
 }
+
+.reactions{grid-column:1/-1;background:#091625ed;border-block:1px solid #ffffff30;padding:18px clamp(12px,3vw,38px);font-variant-numeric:tabular-nums}
+.reactions:empty{display:none}
+.reactions small{color:#ffc76b;font:700 11px Inter;letter-spacing:1.2px;text-transform:uppercase}
+.reaction-step,.reaction-fork{display:flex;align-items:center;position:relative;gap:30px;flex:1;min-width:0}
+.reactions>.reaction-step{margin:14px 0}
+.reaction-fork>.reaction-step:before{content:'';position:absolute;top:50%;left:-30px;width:26px;height:1px;background:#ecc67c}
+.reaction-fork>.reaction-step:after{content:'';position:absolute;top:calc(50% - 3px);left:-10px;width:6px;height:6px;border:solid #ecc67c;border-width:1px 1px 0 0;transform:rotate(45deg)}
+.reaction-fork:has(>.reaction-step+.reaction-step){flex-direction:column;align-items:stretch;gap:6px}
+.reaction-fork:has(>.reaction-step+.reaction-step):before{content:'';position:absolute;left:-30px;top:24%;bottom:24%;border-left:1px solid #ecc67c}
+.reaction-step>button,.reaction-step>.origin{flex:1;min-width:0;display:grid;gap:4px;text-align:left;background:#192837;border:1px solid #526275;color:#fff7e8;padding:12px;font:700 14px Inter;animation:enter .3s ease-out calc(var(--step)*.12s) backwards}
+.reaction-step>.origin{background:none;border:0;padding-left:0;flex:.46}
+.reaction-step>button:hover,.reaction-step>button[aria-pressed=true]{border-color:#ffca65;background:#30312f}
+.reaction-step b{font:32px/1 Head}
+.reaction-step em{color:#a5e2de;font:700 13px Inter}
+.reactions p{color:#eee7db;font:14px/1.5 Inter;margin:0}
+@media(max-width:700px){
+ .reaction-step,.reaction-fork{gap:16px}
+ .reaction-fork>.reaction-step:before{left:-16px;width:13px}
+ .reaction-fork>.reaction-step:after{left:-9px}
+ .reaction-fork:has(>.reaction-step+.reaction-step):before{left:-16px}
+ .reaction-step>button,.reaction-step>.origin{padding:8px 4px;font-size:12px}
+ .reaction-step>.origin{flex:.8}
+ .reaction-step b{font-size:22px}
+ .reaction-step em{font-size:11px}
+ .reactions small{letter-spacing:0}
+}
+.reactions>.reaction-step>.reaction-fork{flex:1.65}
+.reaction-step>button,.reaction-step>.origin{overflow-wrap:anywhere}
+@media(max-width:700px){
+ .reactions>.reaction-step>.reaction-fork{flex:2.4}
+ .reaction-step>.origin{padding-inline:0}
+}
