@@ -412,6 +412,95 @@ function pick(j,i){
  }))
  get('cast').disabled=j===2?revision===null:choice===null||pred===null||(rounds[active.votes.length]?.qe&&purchases===null)
 }
+// Jobs as first reported, never a later revision. Release date, survey month,
+// payroll change (thousands), unemployment in tenths of a percentage point.
+const jobsWire=[
+ ['2007-09-07','Aug 2007',-4,46],['2007-10-05','Sep 2007',110,47],
+ ['2007-12-07','Nov 2007',94,47],['2008-01-04','Dec 2007',18,50],
+ ['2008-03-07','Feb 2008',-63,48],['2008-04-04','Mar 2008',-80,51],
+ ['2008-09-05','Aug 2008',-84,61],['2008-10-03','Sep 2008',-159,61],
+ ['2008-12-05','Nov 2008',-533,67],['2009-03-06','Feb 2009',-651,81],
+ ['2009-06-05','May 2009',-345,94],['2009-12-04','Nov 2009',-11,100]
+].map(([date,month,jobs,rate10])=>{
+ const [year,m,d]=date.split('-')
+ return {date,month,jobs,unemployment:(rate10/10).toFixed(1)+'%',
+   stamp:new Date(date+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}),
+   url:'https://www.bls.gov/news.release/archives/empsit_'+m+d+year+'.pdf'}
+})
+function reportsBy(day){return jobsWire.filter(item=>item.date<day)}
+function jobsUpdate(plan,n){
+ const available=reportsBy(plan[n].id),latest=available.at(-1)
+ const repeated=n>0&&latest.date<plan[n-1].id
+ const count=x=>signed(x,0)+',000'
+ const history=available.slice().reverse().map(report=>
+   `<a href="${report.url}" target="_blank" rel="noopener" aria-label="${report.month}, payrolls ${count(report.jobs)}, unemployment ${report.unemployment}, released ${report.stamp}, PDF">
+    <span>${report.month}</span><span>${count(report.jobs)}</span><span>${report.unemployment} ↗</span></a>`).join('')
+ return `<section class="jobs-wire" aria-label="Historical employment data">
+   <div class="wire-label"><b>U.S. jobs · ${latest.month}</b><span>${repeated?'No new report':latest.stamp}</span></div>
+   <div class="wire-numbers"><div><strong>${count(latest.jobs)}</strong>Payroll change</div>
+   <div><strong>${latest.unemployment}</strong>Unemployment</div></div>
+   <details><summary>Jobs reports · ${available.length}</summary>
+   <p>U.S. Bureau of Labor Statistics · First estimates. Open a monthly report (PDF) to see what was known then.</p>
+   ${history}</details></section>`
+}
+// Describe the shop's last quote without forecasting this vote. The opening
+// quote belongs to the inherited scenario, never to the student's streak.
+function shopDispatch(history,previous){
+ const gap=7000-previous.loan*10
+ const room=gap===0?'right at the limit':cash(Math.abs(gap))+(gap>0?' under budget':' over budget')
+ if(!history.length)return 'The printer needs a $100,000 loan. The last quote was '+room+'.'
+ const before=previous.previous.loan*10
+ const delta=previous.annualLoan-before
+ let streak=0
+ for(let i=history.length-1;i>=0&&history[i].affordable===previous.affordable;i--)streak++
+ if(before>7000&&gap>=0)return 'The new press is back in reach. The last quote was '+room+'.'
+ if(before<=7000&&gap<0)return 'The shop put the order on hold. The last quote was '+room+'.'
+ if(streak>=2&&gap!==0){
+   const side=gap>0?'within':'over'
+   return 'The shop has had '+streak+' quotes '+side+' budget in a row. The last was '+room+'.'
+ }
+ if(!delta)return 'The bank repeated its offer. The shop is still '+room+'.'
+ return 'Yearly interest '+(delta<0?'fell ':'rose ')+cash(Math.abs(delta))+'. The shop is '+room+'.'
+}
+function shopUpdate(history,previous,margin){
+ const budget=7000,amount=previous.loan*10
+ // A shared scale across the displayed offers. Keep the budget line visible.
+ const recent=history.length?history.slice(-5).map(row=>row.annualLoan):[amount]
+ const max=Math.max(budget,...recent)*1.08
+ return `<section class="shop-wire" aria-label="Print shop simulation">
+   <small>Print shop · Simulation</small><p>${shopDispatch(history,previous)}</p>
+   <div class="offer-plot" role="img" aria-label="Annual interest, oldest to newest: ${recent.map(cash).join(', ')}" style="--budget:${budget/max*100}%">
+    ${recent.map(v=>`<i class="${v>budget?'too-high':''}" style="width:${v/max*100}%"></i>`).join('')}
+   </div>
+   <div class="offer-key"><span>Yearly interest <b>${cash(amount)}</b></span><span>Limit <b>$7,000</b></span></div>
+   ${line('Savings rate',pct(previous.deposit))}${line('Margin before purchases',pct(margin))}
+   </section>`
+}
+
+function meetingStory(round,prev,margin){
+ // Don't describe a cut or a tighter lending margin when the actual path differs.
+ switch(round.id){
+  case '2007-10-31':return 'Employers added 110,000 jobs in September. The August estimate just swung from a loss to a gain.'
+  case '2007-12-11':return 'The printer needs credit. A retiree relies on interest from the same bank.'
+  case '2008-01-30':return 'Only eight days have passed. More borrowers are struggling to qualify, and there’s no new jobs report.'
+  case '2008-03-18':return 'JPMorgan has agreed to buy Bear Stearns. Lenders are questioning who can repay their loans.'
+  case '2008-09-16':return 'Lehman Brothers filed for bankruptcy yesterday. Inflation is still a concern.'
+  case '2008-10-08':return 'Central banks are weighing a joint response. Customers are delaying orders.'+
+    (margin>prev.margin?' Will a cut reach the shop?':'')
+  case '2008-10-29':return 'The printer’s order book is thinning. What good is a new press without customers?'
+  case '2008-12-16':return 'Production is falling. Employers shed more than half a million jobs in November.'+
+    (prev.target===25?' Your rate is already at the floor.':'')
+  case '2009-03-18':return 'February brought another 651,000 job losses. You can now buy securities as well as set rates.'
+  case '2009-06-24':return 'Job losses have slowed, yet unemployment is climbing. How much support should stay in place?'
+  case '2009-12-16':return 'Payrolls are nearly flat. One in ten people in the labor force is unemployed. The shop needs a final quote.'
+  default:return round.scene
+ }
+}
+function focusBallot(){
+ const ballot=document.querySelector('.ballot')
+ ballot?.scrollIntoView({block:'start'})
+ ballot?.querySelector('button')?.focus({preventScroll:true})
+}
 function trail(n){
  return `<div class="meetings"><span class="now">Meeting ${n+1} / ${rounds.length}</span><span>${dates[n]}</span></div>`
 }
@@ -543,24 +632,29 @@ function vote(){
  if(!next)return effect()
  active.stage='meeting';choice=pred=null;save()
  const event=active.stress?economy.stress.eventAt(prev,n):null
- const {scene,title}=next,margin=next.margin+(event?.bp??0)
+ const {title}=next,margin=next.margin+(event?.bp??0)
+ const scene=meetingStory(next,prev,margin)
  purchases=null
  available=moves.filter(m=>prev.target+m>=25)
- page((active.stress?'Stress test · ':'')+'Policy meeting',`<div class="cabinet"><div class="desk">${trail(n)}<h2>${title}</h2>
+ page((active.stress?'Stress test · ':'')+'Policy meeting',`<div class="cabinet dispatch"><div class="desk meeting-lead">${trail(n)}<h2>${title}</h2>
  ${active.focus?.n===n?`<aside class="bulletin replay-hint"><small>Practice · ${active.focus.title}</small><br>${active.focus.hint}</aside>`:''}
  ${eventNotice(event)}${bulletin(next.macroShock)}<p>${scene}</p>
- ${next.shock?`<p><b role="alert">${next.liveBp?'Live credit update · Review your vote':'Credit shock'}</b> · The bank’s margin is ${Math.abs(next.shock)} bp ${next.shock>0?'above':'below'} baseline for this meeting only. The quote includes it.</p>`:''}<small>Federal funds target · ${rate(prev.target)}</small>
+ ${next.shock?`<p><b role="alert">${next.liveBp?'Live credit update · Review your vote':'Credit shock'}</b> · The bank’s margin is ${Math.abs(next.shock)} bp ${next.shock>0?'above':'below'} baseline for this meeting only. The quote includes it.</p>`:''}</div>
+ <aside class="docket">
+ <button class="to-ballot" onclick="focusBallot()">Go to vote ↓</button>
+ ${jobsUpdate(rounds,n)}
+ ${shopUpdate(history,prev,margin)}
+ <details><summary>How this model works</summary><p>The bank averages the last and new policy rates, then adds its margin. Savings pay one percentage point below the new target, down to zero. The lowest target uses the top of the 0–0.25% range.</p></details>
+ ${forecastTrack(history,active)}</aside>
+ <div class="desk ballot"><small>Federal funds target · ${rate(prev.target)}</small>
  ${options(0,available.map(m=>stepName(m)+'<br>'+rate(prev.target+m)))}
  ${next.qe?`<p>Quantitative easing (QE) · Buy longer-term securities? In this model, purchases reduce the margin by 25 bp for this round only.</p>${options(3,['No purchases','Buy securities'])}`:''}
- ${n?`<div class="carry"><span>Last loan <b>${pct(prev.loan)}</b></span><span>Prior move reaching loans now <b>${signed((prev.move??0)/2,Number.isInteger(prev.move/2)?0:1)} bp</b></span></div>`:''}
+ <div class="carry"><span>Last loan <b>${pct(prev.loan)}</b></span><span>From prior rate change <b>${signed((prev.move??0)/2,Number.isInteger((prev.move??0)/2)?0:1)} bp</b></span></div>
  <p>Compared with ${n?'the last quote':'today'}, will the printer’s loan rate fall, stay flat or rise?</p>
  ${options(1,predict)}
  ${priorities()}
  <div class="actions"><button class="primary" id="cast" disabled onclick="castVote()">Cast vote ${icon('arrow')}</button>${n?'<button onclick="ledger()">Previous votes</button>':'<button onclick="briefing()">Review briefing</button>'}</div></div>
- <aside class="docket">${forecastTrack(history,active)}<small>Before this vote</small><h3>${dates[n]}</h3>
- ${line('Printer’s loan',pct(prev.loan))}${line('Savings rate',pct(prev.deposit))}${line('Margin before purchases',pct(margin))}
- <p>Loan quotes adjust to half of each policy move now and half at the next meeting. Bank margins change immediately.</p>
- <details><summary>How this model works</summary><p>Fictional bank. The loan rate equals the average of your previous and new targets plus the new margin. The savings rate follows the new target minus one percentage point, floored at zero. The lowest policy setting uses the top of the 0–0.25% range.</p></details></aside></div>`,'meeting')
+</div>`,'meeting')
 }
 function line(name,value){return `<div class="ledger"><span>${name}</span><b>${value}</b></div>`}
 function castVote(){
@@ -961,7 +1055,7 @@ function review(k){
  ${rows.map((r,i)=>line(dates[i]+(rounds[i].liveBp?' · Live margin '+signed(rounds[i].liveBp,0)+' bp':''),(r.purchases==null?'':r.purchases?'Buy · ':'No buys · ')+predict[r.forecast]+' forecast · '+pct(r.loan)+' loan')).join('')}
  ${a.view==null?'':`<p>After the revision you were <b>${views[a.view].toLowerCase()}</b> about hiring. The new estimate referred to August, before your first vote.</p>`}
  </section></div>
- <details><summary>Assumptions and historical sources</summary><p>Only the Fed targets and published releases represent history. The fictional bank adds the assigned margin (${rows.map(r=>pct(r.margin)).join(', ')}) to the average of consecutive targets. The 2009 purchase effect is illustrative. Deposit rates cannot fall below zero. The model does not predict recessions.</p>
+ <details><summary>Assumptions and historical sources</summary><p>Fed targets and published releases are historical. Jobs figures use the first estimates published before each meeting. The fictional bank adds the assigned margin (${rows.map(r=>pct(r.margin)).join(', ')}) to the average of consecutive targets. The 2009 purchase effect is illustrative. Deposit rates cannot fall below zero. The model does not predict recessions.</p>
  <a href="https://www.federalreservehistory.org/essays/great-recession-of-200709" target="_blank" rel="noopener">Crisis timeline ↗</a> &nbsp; <a href="${bls}" target="_blank" rel="noopener">Payroll revision ↗</a> &nbsp; ${rounds.map((r,i)=>`<a target="_blank" rel="noopener" href="https://www.federalreserve.gov/newsevents/pressreleases/monetary${r.source}.htm">${dates[i]} ↗</a>`).join(' &nbsp; ')}</details>
  <div class="actions">${allowed&&active?primary('Continue practice','start()'):''}<button onclick="journal()">My decisions</button><button onclick="box.close()">Finish</button></div>`)
 }

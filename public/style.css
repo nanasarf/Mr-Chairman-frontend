@@ -264,3 +264,54 @@ summary{cursor:pointer;font-weight:700;padding:12px 0}.print details{border-top:
  .slip-item span:last-child{font-size:12px}
  .rate-switch button{flex-grow:1;flex-basis:29%}
 }
+
+/* Historical releases and the shop's simulated credit history */
+.meeting .dispatch{align-items:start;gap:0 6%;grid-template-rows:auto 1fr;padding-top:clamp(18px,4vh,50px)}
+.dispatch .meeting-lead{grid-column:1}
+.dispatch .meeting-lead h2{margin:10px 0 12px}
+.dispatch .meeting-lead p{margin:10px 0 20px}
+.dispatch .ballot{grid-column:1;min-width:0}
+.dispatch .docket{grid-column:2;grid-row:1/3;padding:0 24px 20px;width:100%;min-width:0;background:#071e1df2}
+.jobs-wire{margin:-1px -25px 22px;padding:18px 24px 4px;color:#202521;background:#f4ebd9;border-top:4px solid #f7bf54;animation:enter .42s ease-out}
+.wire-label,.offer-key{display:flex;justify-content:space-between;align-items:center;gap:6px 12px;flex-wrap:wrap}
+.wire-label{font:13px Inter;border-bottom:3px double #776c59;padding-bottom:10px}
+.wire-label b{letter-spacing:.6px;text-transform:uppercase}
+.wire-numbers{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:14px 0;font:13px Inter;border-bottom:1px solid #84786777}
+.wire-numbers>div+div{border-left:1px solid #84786777;padding-left:16px}
+.wire-numbers strong{display:block;font:clamp(32px,3vw,44px)/1 Head;color:#212d2b;margin-bottom:5px}
+.jobs-wire details,.jobs-wire details p{color:#33362e;font:13px/1.45 Inter}
+.jobs-wire details p{margin:0 0 6px}
+.jobs-wire a{color:#174c49;text-decoration:none;display:grid;grid-template-columns:1fr 1fr auto;align-items:center;gap:6px;min-height:44px;border-top:1px solid #79664040;font-variant-numeric:tabular-nums}
+.jobs-wire a:hover,.jobs-wire a:focus-visible{text-decoration:underline;outline:2px solid #174c49}
+.shop-wire p{margin:8px 0 12px;color:#fffaf0}
+.offer-plot{display:grid;gap:4px;position:relative;background:#fff1;padding:4px 0}
+.offer-plot:after{content:'';position:absolute;top:-3px;bottom:-3px;left:var(--budget);border-left:2px solid #fff3d7}
+.offer-plot i{display:block;height:6px;background:#73d3be;opacity:.5}
+.offer-plot .too-high{background:#ff926e}
+.offer-plot i:last-child{height:10px;opacity:1;animation:transmit .55s ease-out;transform-origin:left}
+.offer-key{margin:10px 0;font:13px Inter}
+.offer-key b{color:#ffe2a8}
+.dispatch .forecast-track{margin:10px 0 0}
+.dispatch .carry{font-size:13px}
+@media(max-width:900px){
+ .meeting .dispatch{max-width:565px;margin:auto;gap:0}
+ .dispatch .docket{padding:0 16px 14px;margin:0 0 20px}
+ .jobs-wire{margin:-1px -17px 14px;padding:12px 16px 0}
+ .dispatch .docket .ledger{padding:8px 0;font-size:14px}
+ .wire-numbers{padding:10px 0}
+ .dispatch .meetings{margin-bottom:12px}
+ .dispatch .meeting-lead p{margin:8px 0 14px}
+ .dispatch .ballot{width:100%}
+}
+.to-ballot{display:none}
+.ballot{scroll-margin-top:60px}
+@media(max-width:900px){
+ .dispatch .docket{position:relative}
+ .to-ballot{display:flex;position:absolute;top:-2px;right:8px;min-height:44px;color:#164940;text-decoration:underline;text-underline-offset:4px;font-size:13px}
+ .wire-label{padding-right:94px;gap:3px}
+ .jobs-wire{animation:none}
+ .to-ballot:focus-visible{outline:2px solid #164940}
+ .dispatch .meeting-lead h2{font-size:clamp(32px,9vw,42px)}
+ .dispatch .meeting-lead p{line-height:1.4}
+ .dispatch .meetings{margin-bottom:6px}
+}
