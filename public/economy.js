@@ -40,6 +40,18 @@ function canStress(rounds){
  return rounds.some((round,i)=>(i>0||rounds.length===1)&&!round.shock&&!round.macroShock)
 }
 
+// Fictional neighborhood orders per meeting, not national estimates. Rebuild
+// from the ballot chain so previews, retries and branches cannot share state.
+function localOrders(row,round,prior){
+ const streak=row.affordable?(prior?.streak??0)+1:0
+ const saver=row.annualSaving>=1000?1:0
+ const workers=prior?.shift?1:0
+ const repeat=streak>=2?1:0
+ const demand=round.macroShock?.kind==='demand'?Math.sign(round.macroShock.bp):0
+ const orders=1+saver+workers+repeat+demand
+ return {streak,saver,workers,repeat,demand,orders,shift:row.affordable&&orders>=2}
+}
+
 // Scenario-owned relationships. A consumer only sees links whose endpoints
 // participate in this meeting. Rates are basis points, cash is annual dollars.
 function creditReactions(row,round,final){
@@ -90,8 +102,15 @@ function creditModel({first=1,last=3,policy=15,shockMeeting=0,shockBp=0}={},live
    const deposit=Math.max(0,target-100)
    const annualLoan=loan*10,annualSaving=deposit*5
    const outcome=Math.sign(loan-previous.loan)+1
-   return {state:{target,margin,loan,deposit,annualLoan,annualSaving,outcome,forecast,move,concern,purchases,
-     previous,...(event?{event}:{}),affordable:annualLoan<=7000},points:Number(outcome===forecast)}
+   const state={target,margin,loan,deposit,annualLoan,annualSaving,outcome,forecast,move,concern,purchases,
+     previous,...(event?{event}:{}),affordable:annualLoan<=7000}
+   return {state,points:Number(outcome===forecast)}
+ }
+ // Keep neighborhood behavior out of the canonical, graded credit history.
+ function neighborhood(rows){
+   const timeline=[]
+   for(const row of rows)timeline.push(localOrders(row,rounds[timeline.length],timeline.at(-1)))
+   return timeline
  }
  const engine=createSimulation({id:'2007',version:last>3||policy===31?2:1,opening,rounds,advance})
  function eventAt(previous,index){
@@ -100,8 +119,8 @@ function creditModel({first=1,last=3,policy=15,shockMeeting=0,shockBp=0}={},live
  }
  const practice=createSimulation({id:'bank-stress',version:1,opening,rounds,
    advance:(previous,round,decision,index)=>advance(previous,round,decision,index,eventAt(previous,index))})
- const stress=Object.freeze({...practice,reactions:creditReactions,moves,eventAt,run:decisions=>practice.replay(decisions).history})
- return Object.freeze({...engine,reactions:creditReactions,stress,moves,dates:rounds.map(r=>r.date),actual:rounds.map(r=>r.actual),
+ const stress=Object.freeze({...practice,reactions:creditReactions,neighborhood,moves,eventAt,run:decisions=>practice.replay(decisions).history})
+ return Object.freeze({...engine,reactions:creditReactions,neighborhood,stress,moves,dates:rounds.map(r=>r.date),actual:rounds.map(r=>r.actual),
    run:decisions=>engine.replay(decisions).history})
 }
 const assignmentRules=typeof location==='undefined'||!location.search?{}:

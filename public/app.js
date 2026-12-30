@@ -634,6 +634,7 @@ function vote(){
  const event=active.stress?economy.stress.eventAt(prev,n):null
  const {title}=next,margin=next.margin+(event?.bp??0)
  const scene=meetingStory(next,prev,margin)
+ const local=attemptModel(active).neighborhood?.(history).at(-1)
  purchases=null
  available=moves.filter(m=>prev.target+m>=25)
  page((active.stress?'Stress test · ':'')+'Policy meeting',`<div class="cabinet dispatch"><div class="desk meeting-lead">${trail(n)}<h2>${title}</h2>
@@ -644,6 +645,7 @@ function vote(){
  <button class="to-ballot" onclick="focusBallot()">Go to vote ↓</button>
  ${jobsUpdate(rounds,n)}
  ${shopUpdate(history,prev,margin)}
+ ${local?`<p class="local-carry">${local.shift?'Last shift’s wages brought in a flyer order.':'No extra shift last time. No new order from worker spending.'} ${local.streak===1?'One more affordable quote brings back a client.':local.streak>1?'Another affordable quote keeps the returning client.':''}</p>`:''}
  <details><summary>How this model works</summary><p>The bank averages the last and new policy rates, then adds its margin. Savings pay one percentage point below the new target, down to zero. The lowest target uses the top of the 0–0.25% range.</p></details>
  ${forecastTrack(history,active)}</aside>
  <div class="desk ballot"><small>Federal funds target · ${rate(prev.target)}</small>
@@ -842,6 +844,28 @@ function rateLab(attempt,r){
    `<button aria-pressed="${c.move===r.move}" onclick="compareRate(this,${c.move})">${rate(c.target)}${c.move===r.move?'<span>Your vote</span>':''}</button>`).join('')}</div>`}
  ${r.purchases==null?'':'<p>Purchases stay '+(r.purchases?'on':'off')+'.</p>'}</aside>`
 }
+function shiftLabel(local){
+ return local.shift?'Extra shift booked':'Regular hours'
+}
+function localResult(row,m){
+ if(!m)return ''
+ const reason=!row.affordable?'The loan exceeds the shop’s budget.':
+   m.shift?'The loan fits the budget and there’s enough work.':'The loan fits the budget, but the shop needs two orders.'
+ const orders=['Standing order',m.saver&&'Retiree',m.workers&&'Worker spending',m.repeat&&'Returning client',m.demand>0&&'Demand boost'].filter(Boolean)
+ return `<div class="local-result">
+ <div><small>Print orders · Classroom model</small><strong>${m.orders} ${m.orders===1?'order':'orders'} · ${shiftLabel(m)}</strong>
+ <div class="order-strip">${orders.map(label=>`<span>+1 ${label}</span>`).join('')}${m.demand<0?'<span class="lost">−1 Cancellation</span>':''}</div></div>
+ <div><p>${reason} ${m.workers?'Last meeting’s extra shift brought in an order from a local merchant.':''}</p>
+ <details><summary>Where orders come from</summary>
+ <p>Each meeting starts with one order. The retiree places another at $1,000 or more in annual interest. Two or more consecutive affordable quotes bring back a client. After an extra shift, workers spend locally and a merchant orders flyers at the next meeting. A demand shock adds or cancels one order.</p>
+ <p>These fictional orders affect staffing only. The press still depends on the $7,000 interest limit. Staffing is ungraded.</p></details></div></div>`
+}
+function neighborhoodReview(rows,timeline){
+ if(!rows.length||!timeline)return ''
+ const shifts=timeline.filter(m=>m.shift).length
+ return `<details class="local-history"><summary>Print shop · ${shifts} extra ${shifts===1?'shift':'shifts'} in ${rows.length} ${rows.length===1?'meeting':'meetings'}</summary>
+ ${rows.map((r,i)=>`<details><summary>${dates[i]} · ${shiftLabel(timeline[i])}</summary>${localResult(r,timeline[i])}</details>`).join('')}</details>`
+}
 function reactionReason(node){
  const bp=v=>signed(v,Number.isInteger(v)?0:1)+' bp'
  if(node.id==='bank'){
@@ -863,6 +887,9 @@ function reactionMap(attempt,row,compare=false,focus=null){
  if(!scenario.reactions||i<0)return ''
  const {actor,nodes}=scenario.reactions(row,scenario.rounds[i],i===scenario.rounds.length-1)
  if(!nodes.length)return ''
+ // Preview only the last decision. Earlier meetings use the saved path.
+ const prefix=scenario.run(attempt.votes.slice(0,-1))
+ const local=scenario.neighborhood?.([...prefix,row]).at(-1)
  const selected=nodes.find(n=>n.id===focus)||nodes[0]
  function branch(n,depth){
    const kids=nodes.filter(child=>child.from===n.id)
@@ -874,7 +901,8 @@ function reactionMap(attempt,row,compare=false,focus=null){
  }
  return `<small>${compare?'What if':'Your vote'} · Change since the last quote</small>
  ${branch(actor,0)}
- <div aria-live="polite">${nodes.map(n=>`<p data-reason="${n.id}" ${n===selected?'':'hidden'}>${n.label} · ${reactionReason(n)}</p>`).join('')}</div>`
+ <div aria-live="polite">${nodes.map(n=>`<p data-reason="${n.id}" ${n===selected?'':'hidden'}>${n.label} · ${reactionReason(n)}</p>`).join('')}</div>
+ ${nodes.some(n=>n.id==='shop')&&nodes.some(n=>n.id==='saver')?localResult(row,local):''}`
 }
 function inspectReaction(button){
  const root=button.closest('.reactions')
@@ -1088,6 +1116,7 @@ function review(k){
  <section id="learning" data-review="${k}" tabindex="-1" aria-label="Practice debrief" aria-live="polite">${learningPanel(k,rows)}</section>
  ${reasonSummary(a,rows)}
  ${pulseSummary(a,rows)}
+ ${neighborhoodReview(rows,attemptModel(a).neighborhood?.(rows))}
  ${outlook(k,rows)}
  <div class="split"><section>${graph(rows)}
  ${rows.map((r,i)=>line(dates[i],rate(r.target)+' / '+rate(actual[i]))).join('')}
