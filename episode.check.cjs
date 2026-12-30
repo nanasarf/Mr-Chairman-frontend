@@ -883,3 +883,53 @@ console.log('Workbook restoration, save ordering and stale-tab protection passed
  }
  console.log('Market expectations, bond repricing, risk, purchases and 210 market timelines passed')
 }
+
+{
+ const settings={first:8,last:10,policy:31}
+ const standard=configure(settings)
+ const play=(model,moves)=>model.neighborhood(model.run(moves.map(move=>({move,forecast:1})))).map(m=>m.cafe)
+ const original=play(standard,[-50,0,0])
+ const preview=play(standard,[-50,-75,0])
+ assert.equal(original[0].spent,48)
+ assert.equal(original[0].saved,32)
+ assert.equal(original[1].budget,100)
+ assert.equal(original[1].price,7)
+ assert.equal(original[1].full,true)
+ assert.equal(original[1].invest,false)
+ assert.equal(preview[1].invest,true)
+ assert.equal(preview[1].seats,10)
+ assert.equal(preview[2].seats,14)
+ assert.equal(preview[2].wages,40)
+ assert.deepEqual(original,play(standard,[-50,0,0]))
+ for(const [kind,key] of [['inflation','price'],['unemployment','reserve'],['demand','other']]){
+   for(const sign of [-1,1]){
+     const model=configure(settings,{},{1:{kind,bp:25*sign}})
+     const c=play(model,[-50])[0]
+     assert.equal(c[key]-original[0][key],sign*(kind==='unemployment'?10:1))
+   }
+ }
+ const early=configure({first:4,last:4,policy:31})
+ assert.equal(play(early,[0])[0].helper,false)
+ assert.equal(play(early,[-50])[0].helper,true)
+ for(let first=1;first<=14;first++)for(let last=first;last<=14;last++){
+   const base=configure({first,last,policy:31})
+   for(const model of [base,base.stress]){
+     const ballots=model.rounds.map(r=>({move:0,forecast:1,purchases:r.qe?true:null}))
+     const before=model.replay(ballots)
+     const timeline=model.neighborhood(before.history)
+     timeline.forEach(({cafe:c},i)=>{
+       const prev=timeline[i-1]
+       assert.equal(c.budget,c.spent+c.saved)
+       assert.ok(c.saved>=c.reserve&&c.meals>=0&&c.sales<=c.seats)
+       assert.equal(c.sales,c.meals+c.other)
+       assert.equal(c.seats,prev?.cafe.expanded?14:10)
+       assert.equal(c.budget,80+(prev?.shift?20:0)+(prev?.cafe.helper?20:0))
+       assert.equal(c.price,prev?.cafe.nextPrice??6)
+       assert.ok(c.nextPrice>=5&&c.nextPrice<=8)
+       if(c.invest)assert.ok(prev.cafe.full&&c.full&&!prev.cafe.expanded&&before.history[i].affordable)
+     })
+     assert.deepEqual(model.replay(ballots),before)
+   }
+ }
+ console.log('Household budgets, café investment, wage feedback, shocks and 210 staffing timelines passed')
+}
