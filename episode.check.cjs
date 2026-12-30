@@ -933,3 +933,48 @@ console.log('Workbook restoration, save ordering and stale-tab protection passed
  }
  console.log('Household budgets, café investment, wage feedback, shocks and 210 staffing timelines passed')
 }
+
+{
+ const run=(model,moves)=>model.spillovers.path(model.run(moves.map(move=>({move,forecast:1}))))
+ const scenario=configure({first:7,last:10,policy:31})
+ const path=run(scenario,[0,-50,0,0])
+ assert.equal(path[0],null)
+ const fiscal=path[1]
+ assert.equal(fiscal.trade,null)
+ assert.equal(fiscal.spending,.25)
+ assert.equal(fiscal.taxCut,.125)
+ assert.equal(fiscal.demand,99.85)
+ assert.equal(path[2].trade.foreignMove,0)
+ assert.equal(path[3].trade.foreignMove,-25)
+ assert.equal(path[3].trade.foreignGap,(path[2].trade.imports-100)/2)
+ const start=configure({first:9,last:10,policy:31})
+ const cut=run(start,[-50,0]),hike=run(start,[25,0])
+ assert.ok(cut[0].trade.dollar<100&&hike[0].trade.dollar>100)
+ assert.ok(cut[0].trade.exports>hike[0].trade.exports)
+ assert.ok(cut[0].support<hike[0].support)
+ assert.deepEqual(run(start,[-50,0]),cut)
+ const relief=configure({first:8,last:8,policy:31},{},{1:{kind:'demand',bp:50}})
+ assert.equal(run(relief,[-75])[0].support,0)
+ for(let first=1;first<=14;first++)for(let last=first;last<=14;last++){
+   const setup=configure({first,last,policy:31})
+   for(const model of [setup,setup.stress]){
+     const votes=model.rounds.map(r=>({move:0,forecast:1,purchases:r.qe?true:null}))
+     const before=model.replay(votes)
+     const timeline=model.spillovers.path(before.history)
+     timeline.forEach((s,i)=>{
+       assert.deepEqual(model.spillovers.path(model.run(votes.slice(0,i+1))),timeline.slice(0,i+1))
+       assert.equal(!!s,first+i>=8)
+       if(!s)return
+       assert.equal(!!s.trade,first+i>=9)
+       assert.ok(s.taxCut>=0&&s.taxCut<=.5)
+       assert.ok(Math.abs(s.demand-(100+s.privateGap+s.spending+s.taxCut*.8+s.net))<1e-9)
+       if(s.trade){
+         assert.ok(Object.values(s.trade).every(Number.isFinite))
+         assert.equal(s.net,.15*(s.trade.exports-s.trade.imports))
+       }
+     })
+     assert.deepEqual(model.replay(votes),before)
+   }
+ }
+ console.log('Fiscal relief, currency, delayed foreign responses and 210 scenario timelines passed')
+}
