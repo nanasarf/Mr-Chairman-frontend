@@ -402,3 +402,37 @@ summary{cursor:pointer;font-weight:700;padding:12px 0}.print details{border-top:
 .flow-bar i:before{content:"";position:absolute;left:50%;height:15px;top:-3px;border-left:1px solid currentColor}
 .flow-bar em{position:absolute;top:0;height:100%;background:var(--flow)}
 .spillovers+.market-tape{border:0;margin:0}
+
+.district{margin:16px 0;color:#fff1d8;background:#101e31;overflow:hidden}
+.district svg{display:block;width:100%;height:auto;font-family:Head,Impact,sans-serif}
+.district figcaption{padding:9px 12px;font:700 12px/1.5 Inter;color:#ffe4ae}
+.district-review{margin:18px auto 28px;max-width:1000px}
+.district-review label{display:flex;align-items:center;gap:14px;font:700 14px Inter}
+.district-review input{flex:1;min-width:0;accent-color:#943c24;height:36px}
+@media(prefers-reduced-motion:no-preference){
+ .district-arrival{animation:arrive34 .6s ease-out var(--delay) backwards}
+ .district-chart{stroke-dasharray:1;animation:price34 1.4s ease-out}
+ .district-page{animation:paper34 .9s ease-out var(--delay) backwards}
+ .district-ship{animation:sail34 4.5s linear}
+}
+@keyframes arrive34{from{transform:translateY(8px);opacity:0}}
+@keyframes price34{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes paper34{from{transform:translate(-32px,-9px);opacity:0}}
+@keyframes sail34{from{transform:translateX(-54px)}}
+@media(max-width:620px){
+ .district{margin-inline:-12px}
+ .district figcaption{font-size:11px}
+ .district-review .district{margin-inline:0}
+}
+.district-scroll{overflow-x:auto;scrollbar-color:#fbc069 #172e40}
+.district-scroll:focus-visible{outline:2px solid #ffc76b;outline-offset:-3px}
+.district-zoom{display:none}
+.district.is-large svg{min-width:860px}
+@media(max-width:1100px){
+ .district-zoom{display:block;float:right;color:#142238;background:#ffc76b;margin:0 0 4px 8px;padding:9px 12px;border-radius:3px;font:700 13px Inter}
+ .district figcaption{display:flow-root}
+}
+@media(prefers-reduced-motion:no-preference){
+ .district-window{animation:lamp34 .6s ease-out var(--delay) backwards}
+}
+@keyframes lamp34{from{fill:#19283d}}

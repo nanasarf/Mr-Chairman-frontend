@@ -967,6 +967,106 @@ function reactionReason(node){
  if(node.id==='saver')return 'The bank pays '+pct(node.deposit)+' on $50,000. The savings rate follows your rate minus one percentage point, with a floor of zero.'
  return ''
 }
+// A single meeting in the fictional district. Replays only provide the prefix
+// ending at the selected vote. No timers, mutable animation state or network.
+function district(model,rows){
+ const local=model.neighborhood?.(rows).at(-1)
+ if(!local?.cafe||!model.markets)return ''
+ const c=local.cafe,tape=model.markets.path(rows),m=tape.at(-1)
+ const trade=model.spillovers?.path(rows).at(-1)?.trade
+ const repeat=(n,draw)=>Array.from({length:n},(_,i)=>draw(i)).join('')
+ const rect=(x,y,w,h,color,extra='')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${color}" ${extra}/>`
+ const ink='#101e31',light='#ffdb8e',teal='#70edcf',rose='#ff927e'
+ const title=(x,y,label,size=24,fill='#fff0c6')=>`<text x="${x}" y="${y}" fill="${fill}" text-anchor="middle" font-size="${size}">${label}</text>`
+ const prices=[100,...tape.map(t=>t.stocks)],low=Math.min(...prices),high=Math.max(...prices)
+ const chart=prices.map((v,i)=>[696+112*i/(prices.length-1),147-34*(v-low)/Math.max(.25,high-low)].join(',')).join(' ')
+ const ticker=m.change<0?rose:teal
+ const sky=repeat(29,i=>{
+   const x=i*35-8,h=30+(i*47)%85
+   return rect(x,182-h,33,h,'#433752')+rect(x+4,177-h,22,5,'#433752')+
+     repeat(Math.floor(h/12),j=>rect(x+5,186-h+j*12,20,4,(i+j)%3?'#77516a':'#ffc576'))
+ })
+ const house=repeat(3,i=>{
+   const x=28+46*i
+   return rect(x,120,29,35,'#19283d')+rect(x+3,123,23,29,i===1||c.wages>=(i===0?20:40)?light:'#b87760',`class="district-window" style="--delay:${i*.2}s"`)+
+    `<path stroke="#412e40" stroke-width="3" d="M${x+14} 121v34m-14-19h28"/>`
+ })
+ const seats=repeat(c.seats,i=>{
+   const x=408+i*224/c.seats
+   return `<g class="district-seat" transform="translate(${x} 0)">
+    ${rect(-5,216,10,4,'#703d41')}
+    ${i<c.sales?`<g class="district-arrival" style="--delay:${i*.09}s"><circle cy="199" r="5" fill="${ink}"/><path d="M-6 215v-6q0-9 12-3v9" fill="${i<c.meals?'#14505a':'#ac4735'}"/></g>`:''}</g>`
+ })
+ const vessel=(x,y,direction,index,color)=>{
+   const loads=Math.max(1,Math.min(9,5+Math.round((index-100)*2)))
+   return `<g transform="translate(${x} ${y}) scale(${direction} 1)"><g class="district-ship">
+     <path fill="#101d32" d="M0 0h159l-14 13H14Z"/><path stroke="${color}" stroke-width="3" d="M13 9h134"/>
+     ${rect(12,-19,27,19,'#ffdbac')}${rect(18,-27,17,8,'#fff3cb')}${rect(15,-15,20,5,ink)}
+     ${repeat(loads,i=>rect(43+i%5*19,-10-11*Math.floor(i/5),18,10,i%2?color:'#e4a452'))}
+     <path d="M-24 14H81m-91 4h50" stroke="#96bfba" stroke-width="2"/></g></g>`
+ }
+ const shift=local.shift?'Extra shift':'Regular hours'
+ const summary=`${local.orders} print orders. ${shift}. Household spent ${cash(c.spent)}. Café served ${c.sales} of ${c.seats} seats. Stocks ${signed(m.change,3)}%.${trade?' Export index '+trade.exports.toFixed(2)+', import index '+trade.imports.toFixed(2)+'.':''}`
+ return `<figure class="district">
+ <div class="district-scroll" role="region" aria-label="Neighborhood scene" tabindex="0">
+ <svg viewBox="0 0 960 ${trade?328:262}" role="img" aria-label="${summary}" xmlns="http://www.w3.org/2000/svg">
+ <defs><linearGradient id="district-sky" x2="0" y2="1"><stop stop-color="#393057"/><stop offset=".44" stop-color="#ed765c"/><stop offset="1" stop-color="#ffda83"/></linearGradient>
+ <linearGradient id="district-water" x2="0" y2="1"><stop stop-color="#245264"/><stop offset="1" stop-color="#0f223b"/></linearGradient></defs>
+ ${rect(0,0,960,240,'url(#district-sky)')}<circle cx="574" cy="85" r="54" fill="#ffe69d"/>
+ <path d="M0 66h330l-108 6H0M466 85h262l-79 6H501M375 35h137l-49 5h-49" fill="#ffb487" opacity=".65"/>
+ ${sky}
+ <path d="M0 224V107l90-54 87 54v117" fill="#9e5053"/><path d="M-4 105l94-55 92 56" fill="none" stroke="${ink}" stroke-width="12"/>
+ ${house}${rect(15,166,142,59,ink)}${title(86,190,'HOUSEHOLD',20)}${title(86,215,cash(c.spent)+' SPENT',22,teal)}
+ ${rect(175,106,204,121,'#c77a50')}${rect(170,101,214,10,ink)}${rect(184,119,184,35,ink)}
+ ${title(276,145,'PRINT WORKS',27)}${rect(186,162,180,62,local.shift?light:'#6d5551')}
+ ${rect(197,179,62,45,ink)}${rect(204,169,46,12,'#435867')}
+ ${repeat(local.orders,i=>rect(264+19*i,190,15,21,'#fff3d6',`class="district-page" style="--delay:${i*.32}s"`))}
+ ${rect(253,212,107,12,ink)}<circle cx="226" cy="200" r="9" fill="${local.shift?teal:rose}"/>
+ ${rect(390,132,256,94,'#125257')}${rect(398,181,240,43,light)}
+ ${rect(432,99,171,36,ink,'rx="5"')}${title(518,126,'CAFÉ · '+c.sales+' / '+c.seats,26,light)}
+ ${repeat(16,i=>rect(387+i*16,146,16,36,i%2?'#ffdb9a':'#c34745','rx="4"'))}
+ ${seats}
+ ${rect(657,56,192,170,'#20374a')}${rect(649,50,208,10,ink)}${rect(668,68,170,97,'#081723')}
+ ${title(753,97,'STOCKS '+m.stocks.toFixed(2),25,ticker)}
+ <polyline class="district-chart" fill="none" stroke="${ticker}" stroke-width="4" pathLength="1" points="${chart}"/>
+ ${rect(668,177,170,47,ink)}${title(753,208,'2Y  '+pct(m.yieldBp),27)}
+ ${rect(859,128,101,97,'#805260')}${repeat(6,i=>rect(869+i%3*30,142+Math.floor(i/3)*40,17,25,light))}
+ ${rect(0,224,960,38,ink)}${title(275,250,shift.toUpperCase(),23,local.shift?teal:light)}
+ ${title(518,250,c.helper?'HELPER BOOKED':'OWNER ONLY',23,light)}${title(753,250,signed(m.change,3)+'%',23,ticker)}
+ ${trade?`${rect(0,262,960,66,'url(#district-water)')}${repeat(26,i=>rect(i*39,268+i*17%58,9+i%6*7,2,'#487687'))}
+ ${vessel(223,300,1,trade.exports,teal)}${vessel(735,300,-1,trade.imports,rose)}
+ ${title(106,304,'EXPORTS '+trade.exports.toFixed(2),24,teal)}${title(855,304,'IMPORTS '+trade.imports.toFixed(2),24,light)}`:''}
+ </svg></div>
+ <figcaption><button class="district-zoom" type="button" aria-expanded="false" onclick="zoomDistrict(this)">Zoom in</button>${model.rounds[rows.length-1].date} · Classroom model${trade?' · Trade indices start at 100':''}</figcaption></figure>`
+}
+function zoomDistrict(button){
+ const figure=button.closest('.district')
+ const large=figure.classList.toggle('is-large')
+ button.setAttribute('aria-expanded',String(large))
+ button.textContent=large?'Fit scene':'Zoom in'
+}
+function updateDistrict(root,html){
+ const old=root.querySelector('.district.is-large .district-scroll')
+ const offset=old?.scrollLeft
+ root.innerHTML=html
+ if(old&&root.querySelector('.district-zoom')){
+   zoomDistrict(root.querySelector('.district-zoom'))
+   root.querySelector('.district-scroll').scrollLeft=offset
+ }
+}
+function districtReview(k,model,rows){
+ const scene=district(model,rows)
+ if(!scene)return ''
+ return `<section class="district-review" aria-label="Neighborhood replay"><div aria-live="polite">${scene}</div>
+ ${rows.length>1?`<label>Replay meetings<input type="range" min="1" max="${rows.length}" value="${rows.length}" aria-valuetext="${dates[rows.length-1]}" oninput="seekDistrict(this,${k})"></label>`:''}</section>`
+}
+function seekDistrict(slider,k){
+ const attempt=archive[k],n=Number(slider.value)
+ if(!attempt||!Number.isInteger(n)||n<1||n>attempt.votes.length)return
+ const model=attemptModel(attempt)
+ slider.setAttribute('aria-valuetext',dates[n-1])
+ updateDistrict(slider.closest('.district-review').querySelector('div'),district(model,model.run(attempt.votes.slice(0,n))))
+}
 function reactionMap(attempt,row,compare=false,focus=null){
  const scenario=attemptModel(attempt),i=attempt.votes.length-1
  if(!scenario.reactions||i<0)return ''
@@ -985,6 +1085,7 @@ function reactionMap(attempt,row,compare=false,focus=null){
    return `<div class="reaction-step" style="--step:${depth}">${card}${kids.length?`<div class="reaction-fork">${kids.map(k=>branch(k,depth+1)).join('')}</div>`:''}</div>`
  }
  return `<small>${compare?'What if':'Your vote'} · Change since the last quote</small>
+ ${local&&nodes.some(n=>n.id==='shop')&&nodes.some(n=>n.id==='saver')?district(scenario,[...prefix,row]):''}
  ${branch(actor,0)}
  <div aria-live="polite">${nodes.map(n=>`<p data-reason="${n.id}" ${n===selected?'':'hidden'}>${n.label} · ${reactionReason(n)}</p>`).join('')}</div>
  ${nodes.some(n=>n.id==='shop')&&nodes.some(n=>n.id==='saver')?localResult(row,local):''}
@@ -993,7 +1094,7 @@ function reactionMap(attempt,row,compare=false,focus=null){
 }
 function inspectReaction(button){
  const root=button.closest('.reactions')
- for(const option of root.querySelectorAll('button'))option.setAttribute('aria-pressed',String(option===button))
+ for(const option of root.querySelectorAll('[data-reaction]'))option.setAttribute('aria-pressed',String(option===button))
  for(const text of root.querySelectorAll('[data-reason]'))text.hidden=text.dataset.reason!==button.dataset.reaction
 }
 function compareRate(button,move){
@@ -1006,8 +1107,8 @@ function compareRate(button,move){
  const map=get('reactions')
  if(map?.querySelector){
    const expanded=['.spillovers','.spillovers details'].filter(key=>map.querySelector(key)?.open)
-   map.innerHTML=reactionMap(active,selected,selected.move!==saved.move,
-     map.querySelector('[aria-pressed=true]')?.dataset.reaction)
+   updateDistrict(map,reactionMap(active,selected,selected.move!==saved.move,
+     map.querySelector('[aria-pressed=true]')?.dataset.reaction))
    for(const key of expanded){
      const panel=map.querySelector(key)
      if(panel)panel.open=true
@@ -1204,6 +1305,7 @@ function review(k){
  const a=archive[k],{history:rows,state:last}=attemptModel(a).replay(a.votes)
  page(k?'Practice '+k:'Class submission',`<div class="dateline">${dates.at(-1)} · Classroom scenario</div>
  <h2 class="headline">${last.affordable?'New press gets the green light':'Printer puts expansion on hold'}</h2>
+ ${districtReview(k,attemptModel(a),rows)}
  <section id="coach" aria-label="Personalized feedback">${coaching(k,rows)}</section>
  ${forecastReview(k,rows)}
  ${stressPanel(k,rows)}
