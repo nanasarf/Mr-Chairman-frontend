@@ -674,3 +674,41 @@ evaluate('answerLearning(0,3,2)')
 assert.equal(sent.at(-1),lastWrite)
 assert.equal(evaluate('blocked'),true)
 console.log('Workbook restoration, save ordering and stale-tab protection passed')
+
+// Rate comparisons replay the prefix, keeping purchases and all shocks fixed.
+{
+ const countBefore=sent.length
+ const check=evaluate(`(function(){
+   const original=economy
+   let checks=0
+   try{
+     for(let first=1;first<=14;first++)for(let last=first;last<=14;last++){
+       const length=last-first+1
+       economy=creditModel({first,last,policy:31},{[length]:25})
+       for(const stress of [true,false]){
+         const attempt={stress,votes:economy.rounds.map((round,i)=>({
+           meeting:i+1,move:0,forecast:1,purchases:round.qe?true:null,concern:first===1&&i?1:null
+         }))}
+         const snapshot=JSON.stringify(attempt)
+         const actual=attemptRows(attempt).at(-1),cases=rateCases(attempt)
+         if(cases.length!==economy.moves.filter(m=>actual.previous.target+m>=25).length)return false
+         for(const row of cases){
+           if(row.margin!==actual.margin||row.purchases!==actual.purchases||
+              row.annualLoan-actual.annualLoan!==row.move*5||
+              row.annualSaving!==Math.max(0,row.target-100)*5)return false
+           if(row.loan-row.previous.loan!==(row.previous.move??0)/2+row.move/2+row.margin-row.previous.margin)return false
+         }
+         if(snapshot!==JSON.stringify(attempt))return false
+         checks++
+       }
+     }
+     economy=creditModel({first:12,last:12,policy:7})
+     const floor={votes:[{move:0,purchases:false,forecast:0}]}
+     if(rateLab(floor,attemptRows(floor)[0]).includes('rate-switch'))return false
+     return checks
+   }finally{economy=original}
+ })()`)
+ assert.equal(check,210)
+ assert.equal(sent.length,countBefore)
+ console.log('Rate comparisons passed across all 105 windows in both regular and stress runs')
+}
