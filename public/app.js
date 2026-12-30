@@ -413,8 +413,7 @@ function pick(j,i){
  get('cast').disabled=j===2?revision===null:choice===null||pred===null||(rounds[active.votes.length]?.qe&&purchases===null)
 }
 function trail(n){
- const {chapter}=rounds[n]
- return `<div class="meetings"><span class="now">Chapter ${chapter} / 8</span><span>${dates[n]}</span></div>`
+ return `<div class="meetings"><span class="now">Meeting ${n+1} / ${rounds.length}</span><span>${dates[n]}</span></div>`
 }
 function eventName({kind,bp}){
  const label={inflation:'CPI inflation',unemployment:'Unemployment',demand:'Demand · real GDP'}[kind]
@@ -547,12 +546,13 @@ function vote(){
  const {scene,title}=next,margin=next.margin+(event?.bp??0)
  purchases=null
  available=moves.filter(m=>prev.target+m>=25)
- page((active.stress?'Stress test · ':'')+'Meeting '+(n+1)+' / '+rounds.length,`<div class="cabinet"><div class="desk">${trail(n)}<h2>${title}</h2>
+ page((active.stress?'Stress test · ':'')+'Policy meeting',`<div class="cabinet"><div class="desk">${trail(n)}<h2>${title}</h2>
  ${active.focus?.n===n?`<aside class="bulletin replay-hint"><small>Practice · ${active.focus.title}</small><br>${active.focus.hint}</aside>`:''}
  ${eventNotice(event)}${bulletin(next.macroShock)}<p>${scene}</p>
  ${next.shock?`<p><b role="alert">${next.liveBp?'Live credit update · Review your vote':'Credit shock'}</b> · The bank’s margin is ${Math.abs(next.shock)} bp ${next.shock>0?'above':'below'} baseline for this meeting only. The quote includes it.</p>`:''}<small>Federal funds target · ${rate(prev.target)}</small>
  ${options(0,available.map(m=>stepName(m)+'<br>'+rate(prev.target+m)))}
  ${next.qe?`<p>Quantitative easing (QE) · Buy longer-term securities? In this model, purchases reduce the margin by 25 bp for this round only.</p>${options(3,['No purchases','Buy securities'])}`:''}
+ ${n?`<div class="carry"><span>Last loan <b>${pct(prev.loan)}</b></span><span>Prior move reaching loans now <b>${signed((prev.move??0)/2,Number.isInteger(prev.move/2)?0:1)} bp</b></span></div>`:''}
  <p>Compared with ${n?'the last quote':'today'}, will the printer’s loan rate fall, stay flat or rise?</p>
  ${options(1,predict)}
  ${priorities()}
@@ -696,34 +696,86 @@ function forecastReview(k,rows){
  <div id="forecast-detail" aria-live="polite">${forecastDetail(k,focus,rows)}</div>
  </section>`
 }
+// Replay only the current meeting. Never append a ballot, change the practice
+// workbook or send a second choice to the classroom.
+function rateCases(attempt){
+ const model=attemptModel(attempt),votes=attempt.votes,last=votes.at(-1)
+ const prefix=votes.slice(0,-1),before=model.replay(prefix).state
+ return model.moves.filter(move=>before.target+move>=25).map(move=>
+   model.run([...prefix,{...last,move}]).at(-1))
+}
+function rateDrivers(r){
+ const parts=[['Earlier move',(r.previous.move??0)/2],['Your move',r.move/2],
+   ['Bank margin',r.margin-r.previous.margin],['Loan change',r.loan-r.previous.loan]]
+ const scale=Math.max(1,...parts.map(([,value])=>Math.abs(value)))
+ return '<div class="drivers">'+parts.map(([label,value])=>
+   `<div><span>${label}</span><i aria-hidden="true"><em class="${value<0?'down':'up'}" style="width:${Math.abs(value)*50/scale}%"></em></i><b>${signed(value,Number.isInteger(value)?0:1)} bp</b></div>`
+ ).join('')+'</div>'
+}
+function shopHeadline(r,final){
+ if(final)return r.affordable?'The shop orders the press.':'The press stays on hold.'
+ const was=r.previous.loan<=700
+ if(was!==r.affordable)return r.affordable?'The press is back in reach.':'The loan slips out of reach.'
+ if(!r.affordable&&r.loan<r.previous.loan)return 'Cheaper, but still over budget.'
+ if(r.move<0&&r.loan>r.previous.loan)return 'A rate cut. A pricier loan.'
+ if(r.move<0&&r.loan===r.previous.loan)return 'A cut, but no savings for the shop.'
+ return ['Borrowing gets cheaper.','The loan rate holds.','Borrowing gets pricier.'][r.outcome]
+}
+function quoteSlip(row,saved){
+ const gap=7000-row.annualLoan
+ const delta=v=>v===0?'No change':cash(Math.abs(v))+(v<0?' less':' more')
+ const compare=row.move!==saved.move
+ const takeaway=!compare?'$100,000 loan · $50,000 savings · $7,000 interest budget':
+   row.affordable!==saved.affordable?(row.affordable?'The shop could now afford the press.':'The press would fall outside the shop’s budget.'):
+   row.annualSaving===saved.annualSaving?'The savings rate stays at zero.':
+   row.move<saved.move?'The shop pays less, but the saver earns less.':'The saver earns more, but the shop pays more.'
+ const item=(label,amount,prior)=>`<div class="slip-item"><span>${label}</span><b>${cash(amount)}</b>
+   <span>${compare?delta(amount-prior)+' vs. your vote':''}</span></div>`
+ return `<div class="slip-head"><b>${compare?'What if':'Your vote'} · ${rate(row.target)}</b><span>Loan · ${pct(row.loan)}</span></div>
+ ${item('Shop pays',row.annualLoan,saved.annualLoan)}
+ ${item('Saver earns',row.annualSaving,saved.annualSaving)}
+ <div class="budget-line ${gap<0?'over':''}">${gap===0?'Exactly on budget':cash(Math.abs(gap))+(gap>0?' under budget':' over budget')}</div>
+ <p>${takeaway}</p>`
+}
+function rateLab(attempt,r){
+ const cases=rateCases(attempt)
+ return `<aside class="rate-lab" aria-label="Compare annual interest">
+ <small>Annual interest · Model</small>
+ <div id="slip" aria-live="polite" aria-atomic="true">${quoteSlip(r,r)}</div>
+ ${cases.length===1?'<p>Only one rate is available at the policy floor.</p>':
+ `<div class="try-rate"><b>Try another rate</b><span>Comparison only</span></div>
+ <div class="rate-switch" role="group" aria-label="Compare policy rates">${cases.map(c=>
+   `<button aria-pressed="${c.move===r.move}" onclick="compareRate(this,${c.move})">${rate(c.target)}${c.move===r.move?'<span>Your vote</span>':''}</button>`).join('')}</div>`}
+ ${r.purchases==null?'':'<p>Purchases stay '+(r.purchases?'on':'off')+'.</p>'}</aside>`
+}
+function compareRate(button,move){
+ if(!active||active.stage!=='effect'||!active.votes.length)return
+ const cases=rateCases(active),selected=cases.find(c=>c.move===move)
+ if(!selected)return
+ const saved=cases.find(c=>c.move===active.votes.at(-1).move)
+ for(const option of button.parentElement.children)option.setAttribute('aria-pressed',String(option===button))
+ get('slip').innerHTML=quoteSlip(selected,saved)
+}
 function effect(){
- const rows=attemptRows(active),n=rows.length-1,r=rows[n],p=r.previous
- const headline=['Borrowing gets cheaper.','The loan rate holds.','Borrowing gets pricier.'][r.outcome]
- const lag=(p.move||0)/2
- const noVote=p.target+r.margin
- const difference=Math.round((r.loan-noVote)*10)
- const comparison=difference===0?'Holding the rate leaves the bank’s margin and the previous move to determine the quote.':
-   'With the same bank terms, your vote costs the shop '+cash(Math.abs(difference))+(difference>0?' more':' less')+' per year than holding the rate.'
-
- const change=v=>v===0?'0':(v>0?'+':'−')+Math.abs(v)
- page(dates[n]+' vote · Model result',`<div class="cabinet"><div class="desk"><small>Print shop · Simulated loan quote</small><h2>${headline}</h2>
+ const rows=attemptRows(active),n=rows.length-1,r=rows[n],p=r.previous,final=n===rounds.length-1
+ page(dates[n]+' · Model result',`<div class="aftermath">
+ <section class="outcome"><small>Print shop · ${rounds[n].title}</small>
+ <h2>${shopHeadline(r,final)}</h2>
  ${forecastTrack(rows,active,true)}
- <div class="bigquote">${pct(p.loan)} → ${pct(r.loan)}</div>
- ${rounds[n].liveBp?`<p>For this meeting, the bank’s change alone ${rounds[n].liveBp>0?'added':'removed'} ${cash(Math.abs(rounds[n].liveBp)*10)} in annual interest.</p>`:''}
- <p>You expected the rate to <b>${predict[r.forecast].toLowerCase()}</b>. ${quoteReason(r)}</p>
+ <div class="quote-pair"><strong>${pct(p.loan)} → ${pct(r.loan)}</strong><span>You predicted<br><b>${predict[r.forecast]}</b></span></div>
+ ${rateDrivers(r)}
+ <p>${quoteReason(r)}</p>
+ ${rounds[n].liveBp?`<p>Live shock · ${cash(Math.abs(rounds[n].liveBp)*10)} ${rounds[n].liveBp>0?'more':'less'} in yearly interest.</p>`:''}
  ${eventResult(r)}
- <p>${comparison}</p>
- ${r.purchases==null?'':`<p>${r.purchases?'Your purchases lower':'Purchases would have lowered'} annual interest by $250 in this model.</p>`}
- <p>${n===rounds.length-1?(r.affordable?'The printer orders the press.':'The printer postpones the purchase.'):(r.affordable?'The quote is within budget for now.':'The quote is above budget for now.')} The shop can spend up to $7,000 a year on interest.</p>
- ${rounds[n].macroShock?`<p>Classroom shock · ${eventName(rounds[n].macroShock)}. The comparison below holds that shock constant.</p>`:''}
- ${policyPulse(r)}
- ${primary(n===rounds.length-1?'Reveal history':'Next meeting · '+dates[n+1],n===rounds.length-1?'finishRun()':'vote()')}</div>
- <aside class="docket"><small>Loan rate change · basis points</small>
- ${r.purchases!=null?line('Purchase support',r.purchases?'Active · −25 bp':'Off'):''}
- ${line('Earlier vote',change(lag))}${line('Current vote',change(r.move/2))}${line('Net margin',change(r.margin-p.margin))}${line('Total',change(r.loan-p.loan))}
- <p>100 basis points = 1 percentage point</p><small>Annual interest · illustration</small>
- ${line('$100,000 loan',cash(r.annualLoan))}${line('$50,000 savings',cash(r.annualSaving))}
- <p>Savings now earn ${pct(r.deposit)}. These amounts assume unchanged balances and rates for one year.</p></aside></div>`,'breaking')
+ ${r.purchases==null?'':`<p>${r.purchases?'Purchases cut':'Purchases would cut'} yearly interest by $250.</p>`}
+ <details><summary>How the loan changes</summary><p>Half of each rate move reaches the shop now. The rest arrives one meeting later. The bank’s margin changes immediately and includes any purchase support. 100 bp = 1 percentage point.</p></details>
+ </section>
+ ${rateLab(active,r)}
+ <div class="follow-up">
+ ${primary(final?'Reveal history':'Next meeting · '+dates[n+1],final?'finishRun()':'vote()')}
+ <details class="extra-forecast" ${active.pulses?.[n]?'open':''}><summary>Forecast the wider impact · Optional</summary>
+ ${rounds[n].macroShock?`<p>Classroom shock · ${eventName(rounds[n].macroShock)}. The comparison holds that shock constant.</p>`:''}
+ ${policyPulse(r)}</details></div></div>`,'breaking')
 }
 function finishRun(){
  if(active?.votes.length!==rounds.length)return
