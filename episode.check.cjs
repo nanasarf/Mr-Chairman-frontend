@@ -153,6 +153,8 @@ const trough=benchmark.find(x=>x.label==='2009 Q2')
 assert.equal(trough.actual[0],16269.145)
 assert.equal(trough.actual[1].toFixed(2),'-1.15')
 assert.equal(trough.actual[2].toFixed(1),'9.3')
+assert.equal(trough.actual[3],11075.748)
+assert.equal(trough.actual[4],1705.141)
 const holdAll=full.run(historic.map(v=>({...v,move:0})))
 const tight=indicators.path(full.rounds,holdAll)
 assert.ok(tight.at(-1).model[0]<tight.at(-1).actual[0])
@@ -211,9 +213,18 @@ for(const [kind,index] of [['demand',0],['inflation',1],['unemployment',2]]){
    assert.ok(points[2].imposed[2]*bp<0)
   }
   const mixed=indicators.path(scenario.rounds,holdAll)
-  mixed.forEach((p,q)=>p.model.forEach((v,i)=>{
+  mixed.forEach((p,q)=>p.model.slice(0,5).forEach((v,i)=>{
    assert.ok(Math.abs(v-tight[q].model[i]-points[q].imposed[i])<1e-8)
   }))
+  for(const path of [points,mixed,tight,benchmark])path.forEach((p,q)=>{
+   assert.equal(p.model.length,6)
+   if(q)assert.ok(Math.abs(p.model[5]-100*(p.model[0]/path[q-1].model[0]-1))<1e-9)
+   assert.ok(Math.abs(p.model[5]-p.actual[5]-p.imposed[5]-p.policy[5])<1e-9)
+   const gap=p.model[0]/p.actual[0]-1
+   assert.ok(Math.abs(p.model[3]/p.actual[3]-1-gap*.5)<1e-9)
+   assert.ok(Math.abs(p.model[4]/p.actual[4]-1-gap*2)<1e-9)
+  })
+  mixed.forEach((p,q)=>assert.ok(Math.abs(p.imposed[5]-points[q].imposed[5])<1e-9))
  }
 }
 const double=configure({first:4,last:5,policy:31},{},{1:{kind:'inflation',bp:50},2:{kind:'inflation',bp:-25}})
@@ -376,7 +387,7 @@ assert.doesNotMatch(evaluate('forecastReview(0,run(archive[0].votes))'),/How thi
 const practicePath=indicators.path(full.rounds,full.run(historic.map(v=>({...v,move:0}))))
 const chart=evaluate('chartMarkup')
 const originalSnapshot=JSON.stringify(benchmark)
-for(let i=0;i<3;i++){
+for(let i=0;i<6;i++){
  for(let q=0;q<benchmark.length;q++){
   const html=chart(practicePath,i,q,benchmark)
   assert.match(html,/Practice minus your original submission/)
