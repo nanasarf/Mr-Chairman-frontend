@@ -797,3 +797,49 @@ console.log('Workbook restoration, save ordering and stale-tab protection passed
  assert.equal(sent.length,snapshot)
  console.log('Participant selection, credit paths, shocks and replay isolation passed across 210 runs')
 }
+
+{
+ const base={first:8,last:10,policy:31}
+ const votes=[-75,-50,0].map(move=>({move,forecast:1}))
+ const ordinary=configure(base)
+ const path=ordinary.run(votes)
+ const memory=ordinary.neighborhood(path)
+ assert.deepEqual(Array.from(memory,m=>m.orders),[1,2,3])
+ assert.deepEqual(Array.from(memory,m=>m.shift),[false,true,true])
+ assert.equal(memory[2].workers,1)
+ const boost=configure(base,{},{1:{kind:'demand',bp:25}})
+ const slump=configure(base,{},{2:{kind:'demand',bp:-25}})
+ for(const alternative of [boost,slump]){
+   assert.deepEqual(alternative.replay(votes),ordinary.replay(votes))
+ }
+ const strong=boost.neighborhood(path)
+ assert.equal(strong[0].shift,true)
+ assert.equal(strong[1].workers,1)
+ assert.equal(strong[1].demand,0)
+ const weak=slump.neighborhood(path)
+ assert.equal(weak[1].shift,false)
+ assert.equal(weak[2].workers,0)
+ assert.equal(weak[2].orders,2)
+ const branch=ordinary.branch(votes,ordinary.rounds[1].id)
+ const changed=ordinary.neighborhood(ordinary.run([...branch,{move:25,forecast:1}]))
+ assert.equal(changed[1].streak,0)
+ assert.equal(changed[1].shift,false)
+ assert.deepEqual(ordinary.neighborhood(path),memory)
+ for(let first=1;first<=14;first++)for(let last=first;last<=14;last++){
+   const setup=configure({first,last,policy:31})
+   for(const model of [setup,setup.stress]){
+     const choices=model.rounds.map(r=>({move:0,forecast:1,purchases:r.qe?true:null}))
+     const before=model.replay(choices)
+     const timeline=model.neighborhood(before.history)
+     timeline.forEach((m,i)=>{
+       const r=before.history[i]
+       assert.equal(m.saver,Number(r.annualSaving>=1000))
+       assert.equal(m.workers,Number(!!timeline[i-1]?.shift))
+       assert.equal(m.shift,m.orders>=2&&r.affordable)
+       assert.deepEqual(model.neighborhood(model.run(choices.slice(0,i+1))),timeline.slice(0,i+1))
+     })
+     assert.deepEqual(model.replay(choices),before)
+   }
+ }
+ console.log('Local orders, delayed spending, recovery, branching and 210 regular/stress replays passed')
+}
