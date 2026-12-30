@@ -352,13 +352,26 @@ summary{cursor:pointer;font-weight:700;padding:12px 0}.print details{border-top:
 .local-result{display:grid;grid-template-columns:1fr 1fr;gap:12px 5%;border-top:1px solid #8886;padding:16px 0 4px;margin-top:16px}
 .local-result strong{display:block;font:26px/1.1 Head;margin:6px 0 10px}
 .local-result p,.docket .local-carry{font:14px/1.5 Inter;margin:0 0 10px}
-.local-result summary,.local-history summary{cursor:pointer;font:700 14px/1.5 Inter}
+.local-result summary,:is(.local-history,.market-history) summary{cursor:pointer;font:700 14px/1.5 Inter}
 .local-result details p{margin:10px 0 0}
 .order-strip{display:flex;flex-wrap:wrap;gap:5px}
 .order-strip span{padding:6px 8px;border-left:3px solid #6ad3ba;background:#63ccba18;font:700 12px Inter}
 .order-strip .lost{border-color:#e88568;background:#df775011}
 .docket .local-carry{border-left:2px solid #ffc76b;padding-left:12px}
-.local-history{margin:24px 0;border-block:1px solid #948a78;padding:14px 0}
-.local-history>details{padding:10px 0 0}
-.local-history .local-result{margin-top:8px}
+:is(.local-history,.market-history){margin:24px 0;border-block:1px solid #948a78;padding:14px 0}
+:is(.local-history,.market-history)>details{padding:10px 0 0}
+:is(.local-history,.market-history) .local-result{margin-top:8px}
 @media(max-width:700px){.local-result{grid-template-columns:minmax(0,1fr)}}
+
+.docket .market-brief{font:14px/1.5 Inter;border-bottom:1px solid #ffffff36;padding:12px 0}
+.market-brief b{display:block;color:#ffce76}
+.market-tape{border-top:1px solid #998e7977;margin-top:14px;padding-top:16px;font:14px/1.45 Inter;font-variant-numeric:tabular-nums}
+.market-tape strong{font:26px/1.15 Head;display:block;margin:4px 0 14px}
+.market-quotes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px 8px;margin-bottom:14px}
+.market-quotes>div{border-left:2px solid #c29851;padding-left:10px;font:700 13px Inter}
+.market-quotes b{display:block;font:32px/1.2 Head}
+.market-quotes span{font:13px Inter}
+.market-quotes svg{display:block;width:100%;max-width:130px;color:#68cdbe;margin-top:5px}
+.market-history svg{color:#146055}
+.market-tape p{font:14px/1.5 Inter;margin:8px 0}
+@media(max-width:740px){.market-quotes{grid-template-columns:repeat(2,minmax(0,1fr))}.market-quotes b{font-size:26px}}

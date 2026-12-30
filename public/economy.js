@@ -68,6 +68,42 @@ function creditReactions(row,round,final){
  return {actor:{id:'policy',label:'Your rate',value:row.target,change:row.move,unit:'rate'},nodes}
 }
 
+// Fictional prices, never historical returns. Only the student's own prior
+// vote informs the expected move. Clip to the available policy range.
+function marketDesk(moves,rounds,opening){
+ function expected(rows){
+   const prev=rows.at(-1)??opening
+   const allowed=moves.filter(m=>prev.target+m>=25)
+   const drift=rows.length?prev.move/2:0
+   return Math.min(Math.max(drift,Math.min(...allowed)),Math.max(...allowed))
+ }
+ const bond=y=>100/(1+y/10000)**2
+ function path(rows){
+   const tape=[]
+   for(const [i,r] of rows.entries()){
+     const prior=tape.at(-1),p=r.previous,event=rounds[i].macroShock
+     const forecast=expected(rows.slice(0,i))
+     const surprise=r.move-forecast
+     const purchases=25*(Number(!!r.purchases)-Number(!!p.purchases))
+     const before=p.target+forecast+50-(p.purchases?25:0)
+     const yieldBp=before+surprise-purchases
+     // Strip out purchase support so it isn't counted twice.
+     const premium=r.margin+(r.purchases?25:0)
+     const risk=premium-(p.margin+(p.purchases?25:0))
+     const demand=event?.kind==='demand'?event.bp:0
+     const policyReturn=-2*(yieldBp-before)/100
+     const riskReturn=-1.5*risk/100
+     const demandReturn=demand/100
+     const change=policyReturn+riskReturn+demandReturn
+     const stocks=(prior?.stocks??100)*(1+change/100)
+     tape.push({forecast,surprise,purchases,before,yieldBp,price:bond(yieldBp),prePrice:bond(before),
+       premium,risk,policyReturn,riskReturn,demandReturn,change,stocks})
+   }
+   return tape
+ }
+ return Object.freeze({expected,path})
+}
+
 function creditModel({first=1,last=3,policy=15,shockMeeting=0,shockBp=0}={},live={},macroShocks={}){
  if(!Number.isInteger(first)||!Number.isInteger(last)||first<1||last>calendar.length||last<first||
     ![31,15,14,7,6,12].includes(policy)||![-50,-25,0,25,50].includes(shockBp)||
@@ -119,8 +155,9 @@ function creditModel({first=1,last=3,policy=15,shockMeeting=0,shockBp=0}={},live
  }
  const practice=createSimulation({id:'bank-stress',version:1,opening,rounds,
    advance:(previous,round,decision,index)=>advance(previous,round,decision,index,eventAt(previous,index))})
- const stress=Object.freeze({...practice,reactions:creditReactions,neighborhood,moves,eventAt,run:decisions=>practice.replay(decisions).history})
- return Object.freeze({...engine,reactions:creditReactions,neighborhood,stress,moves,dates:rounds.map(r=>r.date),actual:rounds.map(r=>r.actual),
+ const markets=marketDesk(moves,rounds,opening)
+ const stress=Object.freeze({...practice,reactions:creditReactions,markets,neighborhood,moves,eventAt,run:decisions=>practice.replay(decisions).history})
+ return Object.freeze({...engine,reactions:creditReactions,markets,neighborhood,stress,moves,dates:rounds.map(r=>r.date),actual:rounds.map(r=>r.actual),
    run:decisions=>engine.replay(decisions).history})
 }
 const assignmentRules=typeof location==='undefined'||!location.search?{}:

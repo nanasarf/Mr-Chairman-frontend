@@ -643,6 +643,7 @@ function vote(){
  ${next.shock?`<p><b role="alert">${next.liveBp?'Live credit update · Review your vote':'Credit shock'}</b> · The bank’s margin is ${Math.abs(next.shock)} bp ${next.shock>0?'above':'below'} baseline for this meeting only. The quote includes it.</p>`:''}</div>
  <aside class="docket">
  <button class="to-ballot" onclick="focusBallot()">Go to vote ↓</button>
+ ${marketBrief(attemptModel(active),history)}
  ${jobsUpdate(rounds,n)}
  ${shopUpdate(history,prev,margin)}
  ${local?`<p class="local-carry">${local.shift?'Last shift’s wages brought in a flyer order.':'No extra shift last time. No new order from worker spending.'} ${local.streak===1?'One more affordable quote brings back a client.':local.streak>1?'Another affordable quote keeps the returning client.':''}</p>`:''}
@@ -847,6 +848,38 @@ function rateLab(attempt,r){
 function shiftLabel(local){
  return local.shift?'Extra shift booked':'Regular hours'
 }
+function marketBrief(model,history){
+ if(!model.markets)return ''
+ const move=model.markets.expected(history)
+ return `<p class="market-brief"><b>Market expectation · Model</b> ${move===0?'No rate change':Math.abs(move)+' bp '+(move<0?'cut':'increase')}. ${history.length?'Investors price in half your last move, within today’s limits.':'Investors start by expecting a hold.'}</p>`
+}
+function marketTape(model,rows){
+ if(!model.markets)return ''
+ const tape=model.markets.path(rows),m=tape.at(-1)
+ if(!m)return ''
+ const bp=v=>signed(v,Number.isInteger(v)?0:1)+' bp'
+ const surprise=m.surprise?Math.abs(m.surprise)+' bp '+(m.surprise<0?'below':'above')+' expectations':'As expected'
+ const impact=m.change===0?'Flat':signed(m.change,3)+'%'
+ const prices=[100,...tape.map(t=>t.stocks)]
+ const low=Math.min(...prices)-.1,high=Math.max(...prices)+.1
+ const line=prices.map((v,i)=>[2+146*i/(prices.length-1),35-32*(v-low)/(high-low)].join(',')).join(' ')
+ return `<div class="market-tape">
+ <small>Markets · Classroom model</small>
+ <strong>${surprise}</strong>
+ <div class="market-quotes">
+ <div>Stocks <b>${m.stocks.toFixed(2)}</b><span>${impact} this round</span>
+ <svg viewBox="0 0 150 38" role="img" aria-label="Stock index since the start, ${prices.map(v=>v.toFixed(2)).join(', ')}"><polyline fill="none" stroke="currentColor" stroke-width="2" points="${line}"/></svg></div>
+ <div>2-year yield <b>${pct(m.yieldBp)}</b><span>From ${pct(m.before)}</span></div>
+ <div>Bond price <b>$${m.price.toFixed(2)}</b><span>From $${m.prePrice.toFixed(2)}</span></div>
+ <div>Credit premium <b>${pct(m.premium)}</b><span>${bp(m.risk)} this round</span></div>
+ </div>
+ <p>${m.yieldBp===m.before?'The bond price held steady.':m.yieldBp<m.before?'The yield fell, so the same $100 payoff costs more.':'The yield rose, so the same $100 payoff costs less.'} ${m.risk>0?'Higher credit risk weighed on stocks.':m.risk<0?'Lower credit risk supported stocks.':''}</p>
+ <details><summary>What moved prices?</summary>
+ <p>Expected move ${bp(m.forecast)} · Vote ${bp(rows.at(-1).move)} · Surprise ${bp(m.surprise)}. Investors expect purchases to continue at their previous setting.</p>
+ <p>Stock return in percentage points · Yield ${signed(m.policyReturn,3)} · Credit ${signed(m.riskReturn,3)} · Demand ${signed(m.demandReturn,3)}.</p>
+ <p>The model prices a $100 zero-coupon bond two years from maturity before and after each vote. Yield tracks the expected or chosen rate plus 50 bp, less 25 bp during purchases. The credit premium uses the bank’s margin before purchase support.</p>
+ <p>Stocks start at 100. A one-point rise in yield costs 2% and a one-point rise in the premium costs 1.5%. A demand shock adds its signed size in percent. These fictional prices are ungraded.</p></details></div>`
+}
 function localResult(row,m){
  if(!m)return ''
  const reason=!row.affordable?'The loan exceeds the shop’s budget.':
@@ -902,7 +935,8 @@ function reactionMap(attempt,row,compare=false,focus=null){
  return `<small>${compare?'What if':'Your vote'} · Change since the last quote</small>
  ${branch(actor,0)}
  <div aria-live="polite">${nodes.map(n=>`<p data-reason="${n.id}" ${n===selected?'':'hidden'}>${n.label} · ${reactionReason(n)}</p>`).join('')}</div>
- ${nodes.some(n=>n.id==='shop')&&nodes.some(n=>n.id==='saver')?localResult(row,local):''}`
+ ${nodes.some(n=>n.id==='shop')&&nodes.some(n=>n.id==='saver')?localResult(row,local):''}
+ ${marketTape(scenario,[...prefix,row])}`
 }
 function inspectReaction(button){
  const root=button.closest('.reactions')
@@ -1117,6 +1151,8 @@ function review(k){
  ${reasonSummary(a,rows)}
  ${pulseSummary(a,rows)}
  ${neighborhoodReview(rows,attemptModel(a).neighborhood?.(rows))}
+ ${attemptModel(a).markets?`<details class="market-history"><summary>Market reactions by meeting</summary>
+ ${rows.map((r,i)=>`<details><summary>${dates[i]} · ${rate(r.target)}</summary>${marketTape(attemptModel(a),rows.slice(0,i+1))}</details>`).join('')}</details>`:''}
  ${outlook(k,rows)}
  <div class="split"><section>${graph(rows)}
  ${rows.map((r,i)=>line(dates[i],rate(r.target)+' / '+rate(actual[i]))).join('')}
