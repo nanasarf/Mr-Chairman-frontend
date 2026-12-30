@@ -754,3 +754,46 @@ console.log('Workbook restoration, save ordering and stale-tab protection passed
  assert.match(dispatch([],opening),/\$250 over budget/)
  console.log(meetings,'dated briefings checked, including inherited rates and repeated releases')
 }
+
+// Participant views must describe the same confirmed path in all assignment
+// windows. A what-if quote may change the view, never a saved ballot or score.
+{
+ const snapshot=sent.length
+ assert.equal(evaluate(`(()=>{
+   const initial=economy
+   let checked=0
+   try{
+     for(let first=1;first<=14;first++)for(let last=first;last<=14;last++){
+       economy=creditModel({first,last,policy:31})
+       for(const stress of [false,true]){
+         const attempt={stress,votes:economy.rounds.map(r=>({move:0,forecast:1,purchases:r.qe?true:null}))}
+         const scenario=attemptModel(attempt),prior=JSON.stringify(scenario.replay(attempt.votes))
+         for(const row of rateCases(attempt)){
+           const map=scenario.reactions(row,scenario.rounds.at(-1),true)
+           const [bank,shop,saver]=map.nodes
+           if(map.actor.value!==row.target||bank.from!==map.actor.id||shop.from!==bank.id||saver.from!==bank.id)return false
+           if(bank.value!==row.loan||bank.change!==bank.pass+bank.carry+bank.margin)return false
+           if(shop.value!==row.annualLoan||shop.change!==bank.change*10||(shop.room>=0)!==row.affordable)return false
+           if(saver.value!==row.annualSaving||saver.change!==row.annualSaving-row.previous.deposit*5)return false
+           if(bank.shock!==(row.event?.bp??0))return false
+           const view=reactionMap(attempt,row,row.move!==0,'shop')
+           if(/undefined|NaN|Historical|Your score/.test(view)||!view.includes('data-reaction="shop" aria-pressed="true"'))return false
+         }
+         if(prior!==JSON.stringify(scenario.replay(attempt.votes)))return false
+         checked++
+       }
+     }
+     economy=creditModel({first:12,last:12},{1:50})
+     const attempt={votes:[{move:0,forecast:1,purchases:true}]}
+     const row=attemptRows(attempt)[0],view=reactionMap(attempt,row)
+     if(!view.includes('+50 bp lending shock')||!view.includes('Purchases reduce')||row.deposit!==0)return false
+     economy={...economy,reactions:null}
+     if(reactionMap(attempt,row)!=='')return false
+     economy={...economy,reactions:()=>({actor:{id:'policy',value:25,label:'Your rate',change:0},nodes:[{id:'bank',from:'policy',label:'Bank',unit:'rate',value:500,change:0,pass:0,carry:0,margin:0}]})}
+     if(/Retiree|Print shop/.test(reactionMap(attempt,row)))return false
+     return checked
+   }finally{economy=initial}
+ })()`),210)
+ assert.equal(sent.length,snapshot)
+ console.log('Participant selection, credit paths, shocks and replay isolation passed across 210 runs')
+}
