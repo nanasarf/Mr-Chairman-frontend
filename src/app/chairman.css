@@ -280,3 +280,5 @@ body .login-form a{color:#ffc496;text-decoration:underline}
 .mc-results .practice-report>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:12px;margin-block:18px}
 .mc-results .practice-report span{color:#dbe9ed;font-size:15px}
 .mc-results .practice-report b{display:block;font-size:21px;color:#ffda85;font-variant-numeric:tabular-nums}
+
+.participant-summary{margin-top:18px;border-top:1px solid #343948;padding-top:16px}.participant-summary h4{margin:0}.participant-summary p{font-size:.85rem;color:#c3cad6;line-height:1.5}.participant-summary dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}.participant-summary dl>div{padding:12px;background:#151b26;border:1px solid #343948;border-radius:8px}.participant-summary dt{color:#ffca78;font-weight:700}.participant-summary dd{margin:8px 0 0;line-height:1.5}

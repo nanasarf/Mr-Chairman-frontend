@@ -2,7 +2,8 @@ import {useEffect,useState,useRef} from 'react';
 import type {Progress} from './Chairman';
 
 type LoanCase={move:number;policy:number;margin:number;outcome:number;forecasts:number[];misses:number;count:number};
-type Meeting={cases:LoanCase[];date:string;fed:number;count:number;cut:number;hold:number;raise:number;buys:number|null;hits:number;target:number};
+type Reactions={financed:number;shifts:number;spent:number;saved:number;cafeSales:number;stockReturn:number;bondYield:number;governmentCount:number;support:number;tradeCount:number;netTrade:number};
+type Meeting={cases:LoanCase[];date:string;fed:number;count:number;cut:number;hold:number;raise:number;buys:number|null;hits:number;target:number;reactions?:Reactions};
 type Quarter={label:string;actual:number[];imposed:number[];metrics:{mean:number;low:number;high:number;policy:number}[]};
 type Student={id:string;values:number[][]};
 type Report={meetings:Meeting[];quarters:Quarter[];students:Student[];score:number|null;skipped:number};
@@ -28,15 +29,17 @@ export function ClassAnalysis({data,names}:{data:Progress;names:Names}){
   useEffect(()=>{
     if(!data.votes.length){setReport(undefined);return}
     setFailed(false);
+    setReport(undefined);
+    let current=true;
     let worker:Worker;
     try{
       worker=new Worker('/class-analysis.js');
-      worker.onmessage=({data:result}:{data:Report})=>{setReport(result);worker.terminate()};
-      worker.onerror=()=>{setFailed(true);worker.terminate()};
+      worker.onmessage=({data:result}:{data:Report})=>{if(current)setReport(result);worker.terminate()};
+      worker.onerror=()=>{if(current)setFailed(true);worker.terminate()};
       const {votes,rules,scores,live,macroShocks}=data;
       worker.postMessage({votes,rules,scores,live,macroShocks});
     }catch{setFailed(true)}
-    return ()=>worker?.terminate();
+    return ()=>{current=false;worker?.terminate()};
   },[data,attempt]);
   if(!data.votes.length)return null;
   if(failed)return <p role="alert">Class analysis unavailable. <button onClick={()=>retry(n=>n+1)}>Retry analysis</button></p>;
@@ -65,8 +68,28 @@ function MeetingSummary({meetings}:{meetings:Meeting[]}){
       <div className="vote-split">{(['cut','hold','raise'] as const).map(k=><span key={k} style={{width:100*m[k]/m.count+'%'}}/>)}</div>
       <div className="vote-key"><b>Cut {m.cut}</b><b>Hold {m.hold}</b><b>Raise {m.raise}</b>{m.buys!==null&&<b>Buy securities {m.buys}/{m.count}</b>}</div>
       <p>{m.hits} of {m.count} loan forecast{m.count===1?'':'s'} correct · Mean target {rate(m.target)} · Fed {rate(m.fed)}</p>
+      {m.reactions&&<ParticipantSummary meeting={m}/>}
     </div>}
   </div>;
+}
+
+function ParticipantSummary({meeting:m}:{meeting:Meeting}){
+  const r=m.reactions!;
+  const money=(v:number)=>v.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2});
+  const signed=(v:number)=>`${v>0?'+':''}${v.toFixed(2)}`;
+  return <section className="participant-summary" aria-label="Participant consequences">
+    <h4>Who was affected?</h4>
+    <p>Saved votes · {m.count} runs, including unfinished submissions · Classroom model · Ungraded</p>
+    <dl>
+      <div><dt>Print works</dt><dd>{r.financed} / {m.count} can afford financing · {r.shifts} / {m.count} book an extra shift</dd></div>
+      <div><dt>Households</dt><dd>Mean spent {money(r.spent)} · saved {money(r.saved)}</dd></div>
+      <div><dt>Cafés</dt><dd>Mean diners {r.cafeSales.toFixed(1)} per run</dd></div>
+      <div><dt>Markets</dt><dd>Mean stock return {signed(r.stockReturn)}% · 2-year yield {rate(r.bondYield)}</dd></div>
+      {!!r.governmentCount&&<div><dt>Government</dt><dd>Mean fiscal support {r.support.toFixed(2)} demand points · {r.governmentCount} runs</dd></div>}
+      {!!r.tradeCount&&<div><dt>Trade</dt><dd>Mean demand contribution {signed(r.netTrade)} points · {r.tradeCount} runs</dd></div>}
+    </dl>
+    <p>These outcomes support discussion. Forecast accuracy determines the existing score; prosperity and market returns do not add points.</p>
+  </section>;
 }
 
 function Comparison({report,names}:{report:Report;names:Names}){
@@ -186,3 +209,4 @@ function Discussion({meetings}:{meetings:Meeting[]}){
     </dialog>
   </>;
 }
+
