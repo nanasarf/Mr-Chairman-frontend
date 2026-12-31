@@ -143,7 +143,8 @@ function Entry({scenario,room,teaching,results,lessonId,handled}:{lessonId?:stri
           {data.votes.length===dates.length?'Submitted':data.enabled?data.votes.length+' / '+dates.length+' votes saved':status}
           {data.instructions&&<span>{data.instructions}</span>}
         </div>}
-        {!trial&&<Episode key={status+JSON.stringify(rules)} url={url} scenario={scenario} teaching={teaching} progress={data}
+        {teaching&&!data&&<p role="status">{query.isError?'Assignment unavailable.':'Loading assignment…'}</p>}
+        {!trial&&(!teaching||data)&&<Episode key={status+JSON.stringify(rules)} url={url} scenario={scenario} teaching={teaching} progress={data}
           refresh={()=>void query.refetch()} manage={()=>{
             if(!room)return navigate('/instructor/classrooms');
             if(data?.assigned)return navigate('/instructor/assignments?room='+room.id+'#'+scenario.id);
@@ -495,3 +496,4 @@ function LiveDesk({room,scenario,data,refresh}:{room:Room;scenario:Scenario;data
     {send.isSuccess&&<p role="status">Shock sent.</p>}
   </section>;
 }
+
