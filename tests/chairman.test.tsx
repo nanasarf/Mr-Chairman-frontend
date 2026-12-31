@@ -8,7 +8,7 @@ import {AuthSession} from '../src/lib/auth/session';
 import {createQueryClient} from '../src/lib/api/query';
 import {json,sessionTransport,tokens,vault} from './helpers';
 
-function mount(path:string, role='Student', assigned=false,history:unknown[]=[],report:object={}){
+function mount(path:string, role='Student', assigned=false,history:unknown[]=[],report:object={},ready?:Promise<void>){
   const calls:string[]=[];
   let exists=assigned,finished=false;
   const api=new ApiClient('',undefined,sessionTransport(async(input,init)=>{
@@ -18,7 +18,7 @@ function mount(path:string, role='Student', assigned=false,history:unknown[]=[],
     if(p.endsWith('/learning')||p.endsWith('/teaching'))return json([{id:'room',name:'Economics'}]);
     if(p.endsWith('/progress'))return json(history);
     if(p.endsWith('/profile'))return json({displayName:'Student'});
-    if(p.endsWith('/mine')||p.endsWith('/results'))return json({assigned:exists,enabled:assigned,finished,votes:[],...report});
+    if(p.endsWith('/mine')||p.endsWith('/results')){await ready;return json({assigned:exists,enabled:assigned,finished,votes:[],...report})}
     if(p.endsWith('/assignment')){exists=true;assigned=JSON.parse(String(init?.body)).enabled;finished=!!JSON.parse(String(init?.body)).finished;return json({enabled:assigned})}
     if(p.endsWith('/roster'))return json([]);
     if(p.endsWith('/practice'))return json({revision:1});
@@ -50,6 +50,17 @@ function dialogSupport(){
   HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','')};
   HTMLDialogElement.prototype.close=function(){this.removeAttribute('open')};
 }
+it('waits for assignment data before mounting professor actions',async()=>{
+  let release!:()=>void;
+  const ready=new Promise<void>(resolve=>{release=resolve});
+  const calls=mount('/instructor','Instructor',false,[],{},ready);
+  await waitFor(()=>expect(calls).toContain('/api/v1/chairman/2007/room/results'));
+  expect(screen.getByText('Loading assignment…')).toHaveAttribute('role','status');
+  expect(screen.queryByTitle('The Financial Crisis')).toBeNull();
+  release();
+  await screen.findByTitle('The Financial Crisis');
+  expect(screen.queryByText('Loading assignment…')).toBeNull();
+});
 it('assigns through the correct episode frame and keeps professors in preview',async()=>{
   dialogSupport();
   const calls=mount('/instructor','Instructor');
@@ -249,3 +260,4 @@ it('reports accuracy only for answered prompts and leaves rankings separate',asy
   expect(report).toHaveTextContent('0 / 1');
   expect(report).toHaveTextContent('1 guided');
 });
+
