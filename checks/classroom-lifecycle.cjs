@@ -52,10 +52,12 @@ async function request(path, {token, method = 'GET', body, status = 200} = {}) {
 
   const browser = await chromium.launch();
   const errors = [];
+  const pages = [];
   try {
     const teacherContext = await browser.newContext({reducedMotion: 'reduce'});
     const studentContext = await browser.newContext({reducedMotion: 'reduce'});
     const teacher = await teacherContext.newPage(), learner = await studentContext.newPage();
+    pages.push(teacher, learner);
     for (const page of [teacher, learner]) page.on('pageerror', error => errors.push(error.message));
     async function signIn(page, account, route) {
       await page.goto(ui + '/auth');
@@ -68,8 +70,10 @@ async function request(path, {token, method = 'GET', body, status = 200} = {}) {
     const classroom = '?room=' + room.id + '&scenario=2007';
     await signIn(teacher, professor, '/instructor' + classroom);
     const teacherFrame = teacher.frameLocator('iframe[title="The Financial Crisis"]');
+    await expect(teacherFrame.locator('#launch')).toHaveText('Assign simulation');
     await teacherFrame.locator('#launch').click();
     const assignment = teacher.getByRole('dialog', {name: 'Assign simulation', exact: true});
+    await expect(assignment).toBeVisible();
     await assignment.getByLabel('Start', {exact: true}).selectOption('8');
     await assignment.getByLabel('End', {exact: true}).selectOption('9');
     await assignment.getByLabel('Rate decisions', {exact: true}).selectOption('31');
@@ -139,5 +143,13 @@ async function request(path, {token, method = 'GET', body, status = 200} = {}) {
       body: {meeting: 2, move: 0, forecast: 2, concern: null, rules: closed.rules, liveBp: 0, macroShock: null}});
     assert.deepEqual(errors, [], 'No browser runtime errors');
     console.log('PASS real classroom lifecycle: JWT sign-in, assignment, two votes, reload recovery, pause/resume, completed score, participant analytics, finish, and access isolation.');
+  } catch (error) {
+    for (const [index, page] of pages.entries()) {
+      console.error('Browser ' + index + ' visible state: ' + (await page.locator('body').innerText()).slice(0, 4500));
+      for (const frame of page.frames().slice(1)) {
+        console.error('Episode visible state: ' + (await frame.locator('body').innerText()).slice(0, 2500));
+      }
+    }
+    throw error;
   } finally { await browser.close(); }
 })().catch(error => {console.error(error); process.exitCode = 1;});
