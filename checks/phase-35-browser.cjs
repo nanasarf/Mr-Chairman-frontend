@@ -13,6 +13,7 @@ const assert=require('node:assert/strict');
    window.traceFixture={model,votes};
    const fixture=document.createElement('main');
    fixture.id='trace-test';
+   fixture.className='district-review';
    fixture.innerHTML=district(model,model.run(votes));
    document.body.append(fixture);
   });
@@ -26,19 +27,22 @@ const assert=require('node:assert/strict');
   await page.getByRole('link',{name:'Explore Household',exact:true}).focus();
   await page.keyboard.press('Enter');
   assert.equal(await page.evaluate(()=>document.activeElement.parentElement.dataset.participant),'household');
-  await page.getByRole('button',{name:'Zoom in',exact:true}).click();
+  if(width<=1100)await page.getByRole('button',{name:'Zoom in',exact:true}).click();
+  else assert.equal(await page.getByRole('button',{name:'Zoom in',exact:true}).isVisible(),false);
   await page.evaluate(()=>{
    const {model,votes}=window.traceFixture;
    updateDistrict(document.querySelector('#trace-test'),district(model,model.run(votes.slice(0,1))));
   });
   assert.equal(await root.locator('[data-participant="household"][open]').count(),1);
   assert.equal(await root.locator('[data-participant="trade"]').count(),0);
-  assert.equal(await page.getByRole('button',{name:'Fit scene'}).getAttribute('aria-expanded'),'true');
-  await page.getByRole('button',{name:'Fit scene'}).click();
+  if(width<=1100){
+   assert.equal(await page.getByRole('button',{name:'Fit scene'}).getAttribute('aria-expanded'),'true');
+   await page.getByRole('button',{name:'Fit scene'}).click();
+  }
   const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth);
   assert.equal(overflow,false,'page overflow at '+width);
   assert.deepEqual(errors,[]);
-  results.push({width,participants:8,keyboard:true,replay:true,zoom:true,pageOverflow:false});
+  results.push({width,participants:8,keyboard:true,replay:true,zoom:width<=1100?'verified':'not offered at desktop width',pageOverflow:false});
   await page.close();
  }
  await browser.close();console.log(JSON.stringify(results,null,2));
