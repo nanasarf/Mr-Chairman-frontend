@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const {execFileSync} = require('node:child_process');
 const {randomUUID} = require('node:crypto');
 const {chromium, expect} = require('@playwright/test');
+const review = require('./accessibility.cjs').accessibilityReview();
 
 const api = 'http://127.0.0.1:5070';
 const ui = 'http://127.0.0.1:5175';
@@ -61,6 +62,7 @@ async function request(path, {token, method = 'GET', body, status = 200} = {}) {
     for (const page of [teacher, learner]) page.on('pageerror', error => errors.push(error.message));
     async function signIn(page, account, route) {
       await page.goto(ui + '/auth');
+      if (account === professor) await review.capture(page, 'sign-in');
       await page.getByLabel('Email address', {exact: true}).fill(account.email);
       await page.getByLabel('Password', {exact: true}).fill(account.password);
       await page.getByRole('button', {name: 'Sign in', exact: true}).click();
@@ -77,6 +79,7 @@ async function request(path, {token, method = 'GET', body, status = 200} = {}) {
     await assignment.getByRole('combobox', {name: /^Start/}).selectOption('8');
     await assignment.getByRole('combobox', {name: /^End/}).selectOption('9');
     await assignment.getByRole('combobox', {name: /^Rate decisions/}).selectOption('31');
+    await review.capture(teacher, 'assignment');
     await assignment.getByRole('button', {name: 'Assign simulation', exact: true}).click();
     await expect(assignment).not.toBeVisible();
     assert.equal((await mine()).enabled, true);
@@ -84,8 +87,10 @@ async function request(path, {token, method = 'GET', body, status = 200} = {}) {
     await signIn(learner, student, '/student' + classroom);
     const frame = learner.frameLocator('iframe[title="The Financial Crisis"]');
     await expect(learner.getByText('0 / 2 votes saved', {exact: true})).toBeVisible();
+    await review.capture(learner, 'student-trailer');
     await frame.locator('#launch').click();
     await frame.getByRole('button', {name: 'Enter the meeting', exact: true}).click();
+    await review.capture(learner, 'student-ballot');
     async function vote() {
       await frame.locator('[data-group="0"] button').filter({hasText: 'Hold'}).click();
       await frame.locator('[data-group="1"]').getByRole('button', {name: 'Rise', exact: true}).click();
@@ -95,6 +100,7 @@ async function request(path, {token, method = 'GET', body, status = 200} = {}) {
     }
     await vote();
     await expect(learner.getByText('1 / 2 votes saved', {exact: true})).toBeVisible();
+    await review.capture(learner, 'student-consequences');
     const savedFirst = (await mine()).votes;
     assert.equal(savedFirst.length, 1);
     await learner.reload();
@@ -130,6 +136,7 @@ async function request(path, {token, method = 'GET', body, status = 200} = {}) {
     await teacher.reload();
     await teacher.getByRole('combobox', {name: /^Review participant outcomes/}).selectOption(pupil.id);
     await expect(teacher.getByRole('region', {name: 'Individual participant consequences'})).toContainText('Forecast score 2 / 2');
+    await review.capture(teacher, 'professor-analytics');
     const results = await request(root + '/results', {token: teacherToken});
     assert.equal(results.scores[pupil.id], 2);
     await manage('Mark as finished', 'Mark as finished');
@@ -142,6 +149,7 @@ async function request(path, {token, method = 'GET', body, status = 200} = {}) {
     await request(root + '/votes', {token: studentToken, method: 'POST', status: 403,
       body: {meeting: 2, move: 0, forecast: 2, concern: null, rules: closed.rules, liveBp: 0, macroShock: null}});
     assert.deepEqual(errors, [], 'No browser runtime errors');
+    review.verify();
     console.log('PASS real classroom lifecycle: JWT sign-in, assignment, two votes, reload recovery, pause/resume, completed score, participant analytics, finish, and access isolation.');
   } catch (error) {
     for (const [index, page] of pages.entries()) {
