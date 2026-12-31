@@ -6,7 +6,8 @@ type Reactions={financed:number;shifts:number;spent:number;saved:number;cafeSale
 type Meeting={cases:LoanCase[];date:string;fed:number;count:number;cut:number;hold:number;raise:number;buys:number|null;hits:number;target:number;reactions?:Reactions};
 type Quarter={label:string;actual:number[];imposed:number[];metrics:{mean:number;low:number;high:number;policy:number}[]};
 type Student={id:string;values:number[][]};
-type Report={meetings:Meeting[];quarters:Quarter[];students:Student[];score:number|null;skipped:number};
+type Participant={id:string;complete:boolean;score:number|null;meetings:{target:number;correct:boolean;reactions:Reactions}[]};
+type Report={meetings:Meeting[];quarters:Quarter[];students:Student[];participants?:Participant[];score:number|null;skipped:number};
 type Names=Map<string,string>;
 const metrics=['Real GDP','CPI inflation','Unemployment','Consumer spending','Business investment','GDP growth'];
 const units=['Billions of chained 2017 dollars · annual rate','Year-over-year change in average CPI-U','Quarterly average unemployment rate',
@@ -50,15 +51,19 @@ export function ClassAnalysis({data,names}:{data:Progress;names:Names}){
     </div>
     {!!report.skipped&&<p role="alert">{report.skipped} runs could not be verified for comparison.</p>}
     <Discussion meetings={report.meetings}/>
-    <MeetingSummary meetings={report.meetings}/>
+    <MeetingSummary meetings={report.meetings} participants={report.participants??[]} names={names}/>
     {report.students.length?<Comparison report={report} names={names}/>:<p>Economic comparisons appear after the first completed submission.</p>}
   </section>;
 }
 
-function MeetingSummary({meetings}:{meetings:Meeting[]}){
+function MeetingSummary({meetings,participants,names}:{meetings:Meeting[];participants:Participant[];names:Names}){
   const [selected,select]=useState(-1);
+  const [student,choose]=useState('');
   const latest=meetings.reduce((last,m,i)=>m.count?i:last,0);
-  const m=meetings[selected]??meetings[latest];
+  const index=meetings[selected]?selected:latest;
+  const m=meetings[index];
+  const person=participants.find(p=>p.id===student),row=person?.meetings[index];
+  const name=(id:string)=>names.get(id)||'Student · '+id.slice(0,6).toUpperCase();
   return <div className="analysis-meeting">
     <label>Votes by meeting<select value={selected} onChange={e=>select(+e.target.value)}>
       <option value={-1}>Latest · {meetings[latest].date}</option>
@@ -69,24 +74,34 @@ function MeetingSummary({meetings}:{meetings:Meeting[]}){
       <div className="vote-key"><b>Cut {m.cut}</b><b>Hold {m.hold}</b><b>Raise {m.raise}</b>{m.buys!==null&&<b>Buy securities {m.buys}/{m.count}</b>}</div>
       <p>{m.hits} of {m.count} loan forecast{m.count===1?'':'s'} correct · Mean target {rate(m.target)} · Fed {rate(m.fed)}</p>
       {m.reactions&&<ParticipantSummary meeting={m}/>}
+      {!!participants.length&&<label>Review participant outcomes<select value={person?.id??''} onChange={e=>choose(e.target.value)}>
+        <option value="">Whole class</option>
+        {participants.map(p=><option key={p.id} value={p.id}>{name(p.id)}{p.complete?'':' · In progress'}</option>)}
+      </select></label>}
+      {person&&(row?<ParticipantSummary meeting={{...m,count:1,reactions:row.reactions}}
+        student={{name:name(person.id),complete:person.complete,score:person.score,saved:person.meetings.length,total:meetings.length,target:row.target,correct:row.correct}}/>:
+        <p role="status">No saved vote for {name(person.id)} at this meeting.</p>)}
     </div>}
   </div>;
 }
 
-function ParticipantSummary({meeting:m}:{meeting:Meeting}){
+function ParticipantSummary({meeting:m,student}:{meeting:Meeting;student?:{name:string;complete:boolean;score:number|null;saved:number;total:number;target:number;correct:boolean}}){
   const r=m.reactions!;
   const money=(v:number)=>v.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2});
   const signed=(v:number)=>`${v>0?'+':''}${v.toFixed(2)}`;
-  return <section className="participant-summary" aria-label="Participant consequences">
-    <h4>Who was affected?</h4>
-    <p>Saved votes · {m.count} runs, including unfinished submissions · Classroom model · Ungraded</p>
+  const mean=student?'':'Mean ';
+  return <section className="participant-summary" aria-label={student?'Individual participant consequences':'Participant consequences'}>
+    <h4>{student?student.name+' · '+m.date:'Who was affected?'}</h4>
+    {student?<><p>{student.complete?'Forecast score '+student.score+' / '+student.total:'In progress · '+student.saved+' / '+student.total+' votes saved'}</p>
+      <p>Target {rate(student.target)} · Loan forecast {student.correct?'correct':'missed'} · Consequences ungraded</p></>:
+      <p>Saved votes · {m.count} runs, including unfinished submissions · Classroom model · Ungraded</p>}
     <dl>
-      <div><dt>Print works</dt><dd>{r.financed} / {m.count} can afford financing · {r.shifts} / {m.count} book an extra shift</dd></div>
-      <div><dt>Households</dt><dd>Mean spent {money(r.spent)} · saved {money(r.saved)}</dd></div>
-      <div><dt>Cafés</dt><dd>Mean diners {r.cafeSales.toFixed(1)} per run</dd></div>
-      <div><dt>Markets</dt><dd>Mean stock return {signed(r.stockReturn)}% · 2-year yield {rate(r.bondYield)}</dd></div>
-      {!!r.governmentCount&&<div><dt>Government</dt><dd>Mean fiscal support {r.support.toFixed(2)} demand points · {r.governmentCount} runs</dd></div>}
-      {!!r.tradeCount&&<div><dt>Trade</dt><dd>Mean demand contribution {signed(r.netTrade)} points · {r.tradeCount} runs</dd></div>}
+      <div><dt>Print works</dt><dd>{student?(r.financed?'Financing fits the budget':'Financing exceeds the budget'):r.financed+' / '+m.count+' can afford financing'} · {student?(r.shifts?'Extra shift booked':'Regular hours'):r.shifts+' / '+m.count+' book an extra shift'}</dd></div>
+      <div><dt>Households</dt><dd>{mean}spent {money(r.spent)} · saved {money(r.saved)}</dd></div>
+      <div><dt>Cafés</dt><dd>{mean}diners {r.cafeSales.toFixed(1)} per run</dd></div>
+      <div><dt>Markets</dt><dd>{mean}stock return {signed(r.stockReturn)}% · 2-year yield {rate(r.bondYield)}</dd></div>
+      {!!r.governmentCount&&<div><dt>Government</dt><dd>{mean}fiscal support {r.support.toFixed(2)} demand points{student?'':' · '+r.governmentCount+' runs'}</dd></div>}
+      {!!r.tradeCount&&<div><dt>Trade</dt><dd>{mean}demand contribution {signed(r.netTrade)} points{student?'':' · '+r.tradeCount+' runs'}</dd></div>}
     </dl>
     <p>These outcomes support discussion. Forecast accuracy determines the existing score; prosperity and market returns do not add points.</p>
   </section>;
