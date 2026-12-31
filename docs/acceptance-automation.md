@@ -25,3 +25,13 @@ This tests the real frontend/API/database pairing on an isolated runner. Externa
 ## Remaining release gates
 
 Passing CI does not substitute for visual design review, assistive-technology review, or verification of an externally hosted deployment. Those remain separate until observed. Workflow execution results must be checked before claiming any automated gate has passed.
+
+## Rendered accessibility review
+
+The classroom lifecycle now runs axe-core 4.14.1 against six real rendered states: sign-in, the assignment dialog, the student trailer, the ballot, the first vote's consequences, and individual professor analytics. Each state is checked at 390, 768 and 1440 pixels with reduced motion enabled. The scan includes the same-origin episode iframe and WCAG 2 A/AA, 2.1 A/AA and 2.2 AA rule tags. It fails on detected violations or document overflow. It does not suppress individual accessibility rules.
+
+The runner saves full-page PNG screenshots and `accessibility.json`, including checks that require human review, in the `classroom-accessibility-<run id>` artifact for seven days. These screenshots are review evidence, not approved visual baselines. No real student data or account passwords are included.
+
+The review exposed a professor loading race: the assignment action could appear before its data arrived, so an early click did nothing. The professor player now waits for assignment data and displays a loading status. A regression test holds the result request pending and verifies that actions become available only after it resolves. Student preview and saved-progress behavior remain covered by the existing lifecycle.
+
+Run 52904525147 passed all 18 scans and the real classroom lifecycle after this fix. A green scan is limited to those states and rules; it does not certify the entire application or substitute for a screen reader. Human review still needs to check keyboard order and modal return focus, announcement clarity as meetings and students change, chart and scene comprehension without sight, zoomed text, and video text alternatives. Visual approval and external hosting verification remain open.
