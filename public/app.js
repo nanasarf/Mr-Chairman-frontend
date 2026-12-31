@@ -7,31 +7,31 @@ const rate=n=>n===25?'0–0.25%':pct(n)
 
 // Opening context only. Never use the current meeting's historical vote or a future shock.
 const openers={
- '2007-10-31':['The printer is waiting for a better loan offer.','September’s rate cut is still working through the bank.',
+ '2007-10-31':['Riverside Printing Company is waiting for a better loan offer.','September’s rate cut is still working through the bank.',
    'The first jobs report suggested hiring had stalled.','A revision now puts August payroll growth at 89,000.'],
- '2007-12-11':['The print shop needs to replace its press.','Its bank wants a bigger cushion against losses.',
-   'Lower rates could help the printer borrow.','But a retiree depends on interest from the same bank.'],
- '2008-01-22':['The printer has a week to renew a credit line.','The bank is looking more closely at the risk.',
+ '2007-12-11':['Riverside Printing Company needs to replace its press.','Its bank wants a bigger cushion against losses.',
+   'Lower rates could help the company borrow.','But a retiree depends on interest from the same bank.'],
+ '2008-01-22':['Riverside Printing Company has a week to renew a credit line.','The bank is looking more closely at the risk.',
    'The economic outlook has weakened.','The Fed is meeting before its scheduled decision.'],
- '2008-01-30':['Eight days ago, the Fed cut rates.','The printer is still waiting for the full effect.',
+ '2008-01-30':['Eight days ago, the Fed cut rates.','Riverside Printing Company is still waiting for the full effect.',
    'More borrowers are struggling to qualify.','Would another cut reach them in time?'],
- '2008-03-18':['The print shop wants a new press.','Its lender wants a bigger cushion against losses.',
+ '2008-03-18':['Riverside Printing Company wants a new press.','Its lender wants a bigger cushion against losses.',
    'JPMorgan has agreed to buy Bear Stearns.','Banks are asking which borrowers can repay them.'],
- '2008-04-30':['The printer faces a higher delivery bill.','A cheaper loan would cover only part of the problem.',
+ '2008-04-30':['Riverside Printing Company faces a higher delivery bill.','A cheaper loan would cover only part of the problem.',
    'Spending is weak.','Energy prices are climbing.'],
- '2008-09-16':['The printer needs credit to replace a press.','The bank wants more protection against losses.',
+ '2008-09-16':['Riverside Printing Company needs credit to replace a press.','The bank wants more protection against losses.',
    'Lehman Brothers filed for bankruptcy yesterday.','Inflation is still a concern.'],
- '2008-10-08':['The printer’s customers are delaying orders.','The shop still needs to borrow.',
+ '2008-10-08':['Riverside Printing Company’s customers are delaying orders.','The shop still needs to borrow.',
    'Central banks are discussing how to respond.','Could tighter lending terms offset a rate cut?'],
- '2008-10-29':['Orders have slowed at the print shop.','A cheaper loan might help pay for a press.',
+ '2008-10-29':['Orders have slowed at the company.','A cheaper loan might help pay for a press.',
    'Households are cutting back.','What good is a new press without customers?'],
- '2008-12-16':['The printer faces a choice.','Replace the press now or wait for more orders?',
+ '2008-12-16':['Riverside Printing Company faces a choice.','Replace the press now or wait for more orders?',
    'Production and employment are falling.','There is little room left to cut rates.'],
- '2009-03-18':['The printer still needs a loan.','The bank still charges a premium for risk.',
+ '2009-03-18':['Riverside Printing Company still needs a loan.','The bank still charges a premium for risk.',
    'The Fed has reached the bottom of its rate range.','It can also buy longer-term securities.'],
- '2009-06-24':['The print shop is looking again at its loan.','The bank is easing its terms.',
+ '2009-06-24':['Riverside Printing Company is looking again at its loan.','The bank is easing its terms.',
    'The downturn appears to be slowing.','Should the Fed continue buying securities?'],
- '2009-12-16':['The printer must decide whether to order a press.','The next loan quote could tip the balance.',
+ '2009-12-16':['Riverside Printing Company must decide whether to order a press.','The next loan quote could tip the balance.',
    'Activity is picking up.','Employers are still reluctant to hire.']
 }
 function openingBrief(model){
@@ -49,11 +49,11 @@ function openingBrief(model){
    'The Fed’s target is '+rate(o.target)+'.',
    carry,'The bank adds its own margin for risk.',
    'The last loan quote was '+pct(o.loan)+'.',
-   'That is what the printer will compare with the next offer.',
+   'That is what the company will compare with the next offer.',
    'The bank averages the old and new policy rates.',instrument,
    first.qe?'Will you support securities purchases?':'How much of your decision will reach the shop today?',
    'Check the bank’s terms before you vote.',
-   'Then forecast the printer’s new loan rate.',
+   'Then forecast the company’s new loan rate.',
    'Will it fall, stay flat or rise?'
  ]
  const files=[
@@ -125,8 +125,8 @@ function sync(){
    sync()
  })
 }
-function panel(s,kind="film"){++playRequest;get("ambient").pause?.();box.className=kind;stopVideo();inside.innerHTML=s;if(!box.open)box.showModal();box.scrollTop=0;get('close').focus({preventScroll:true})}
-box.onclose=()=>{stopVideo();sync()}
+function panel(s,kind="film"){++playRequest;get("ambient").pause?.();box.className=kind;stopVideo();inside.innerHTML=s;if(!box.open)box.showModal();window.parent.postMessage({type:'chairman:workspace',active:true},location.origin);box.scrollTop=0;get('close').focus({preventScroll:true})}
+box.onclose=()=>{stopVideo();sync();window.parent.postMessage({type:'chairman:workspace',active:false},location.origin)}
 function primary(title,action){return '<button class="primary" onclick="'+action+'">'+title+icon('arrow')+'</button>'}
 function stopVideo(){get('cinema')?.pause()}
 function trailer(){watch(false)}
@@ -192,7 +192,7 @@ function briefing(){
  page('Briefing · '+dates[0],`<div class="dateline">Washington, D.C. &nbsp; · &nbsp; ${sep}</div><h2 class="headline">Credit tightens as hiring stalls</h2>
  <div class="article"><img src="2.webp" alt="Illustrated Wall Street"><section><small>The first estimate &nbsp; / &nbsp; August</small>
  <div class="figures"><div>−4,000<em>Payroll change</em></div><div>4.6%<em>Unemployment</em></div></div>
- <p>Borrowers are finding it harder to get credit. A rate cut could help, but inflation remains a risk.</p><p>The rates you set today will shape the next loan offer.</p>
+ <p>Credit conditions are tightening as the housing downturn weakens economic activity. A policy rate reduction could support investment and employment, but inflation and financial risk complicate the decision.</p><p>You chair the monetary policy meeting. Use the evidence available at this date to choose a policy stance, then forecast how the decision and the bank’s risk premium affect Riverside Printing Company’s borrowing cost.</p>
  <div class="filmchoice"><button class="primary" onclick="watch(true)">${icon('play')} Watch briefing · 1:04</button><button onclick="vote()">Enter the meeting ${icon('arrow')}</button></div></section></div>`)
 }
 mountEpisode()
@@ -287,6 +287,7 @@ save()
 window.addEventListener('message', event=>{
  if(window.parent===window || event.origin!==location.origin || event.source!==window.parent)return
  const msg=event.data
+ if(msg?.type==='chairman:exit-workspace'){stopVideo();if(box.open)box.close();return}
  if(msg?.type==='chairman:practice-receipt'){practiceReceipt(msg);return}
  if(msg?.type==='chairman:pause-preview'){stopVideo();return}
  if(msg?.type==='chairman:init'){
@@ -397,7 +398,7 @@ function start(){
  vote()
 }
 function options(j,items){
- return '<div class="options" data-group="'+j+'">'+items.map((s,i)=>`<button aria-pressed="false" onclick="pick(${j},${i})"><span>${s}</span></button>`).join('')+'</div>'
+ return '<div class="options" role="group" aria-label="'+['Policy rate decision','Loan interest rate forecast','Employment outlook','Asset purchases'][j]+'" data-group="'+j+'">'+items.map((s,i)=>`<button aria-pressed="false" onclick="pick(${j},${i})"><span>${s}</span></button>`).join('')+'</div>'
 }
 function pick(j,i){
  if(pending)return
@@ -448,7 +449,7 @@ function jobsUpdate(plan,n){
 function shopDispatch(history,previous){
  const gap=7000-previous.loan*10
  const room=gap===0?'right at the limit':cash(Math.abs(gap))+(gap>0?' under budget':' over budget')
- if(!history.length)return 'The printer needs a $100,000 loan. The last quote was '+room+'.'
+ if(!history.length)return 'Riverside Printing Company needs a $100,000 loan. The last quote was '+room+'.'
  const before=previous.previous.loan*10
  const delta=previous.annualLoan-before
  let streak=0
@@ -481,13 +482,13 @@ function meetingStory(round,prev,margin){
  // Don't describe a cut or a tighter lending margin when the actual path differs.
  switch(round.id){
   case '2007-10-31':return 'Employers added 110,000 jobs in September. The August estimate just swung from a loss to a gain.'
-  case '2007-12-11':return 'The printer needs credit. A retiree relies on interest from the same bank.'
+  case '2007-12-11':return 'Riverside Printing Company needs credit. A retiree relies on interest from the same bank.'
   case '2008-01-30':return 'Only eight days have passed. More borrowers are struggling to qualify, and there’s no new jobs report.'
   case '2008-03-18':return 'JPMorgan has agreed to buy Bear Stearns. Lenders are questioning who can repay their loans.'
   case '2008-09-16':return 'Lehman Brothers filed for bankruptcy yesterday. Inflation is still a concern.'
   case '2008-10-08':return 'Central banks are weighing a joint response. Customers are delaying orders.'+
     (margin>prev.margin?' Will a cut reach the shop?':'')
-  case '2008-10-29':return 'The printer’s order book is thinning. What good is a new press without customers?'
+  case '2008-10-29':return 'Riverside Printing Company’s order book is thinning. What good is a new press without customers?'
   case '2008-12-16':return 'Production is falling. Employers shed more than half a million jobs in November.'+
     (prev.target===25?' Your rate is already at the floor.':'')
   case '2009-03-18':return 'February brought another 651,000 job losses. You can now buy securities as well as set rates.'
@@ -654,7 +655,7 @@ function vote(){
  ${options(0,available.map(m=>stepName(m)+'<br>'+rate(prev.target+m)))}
  ${next.qe?`<p>Quantitative easing (QE) · Buy longer-term securities? In this model, purchases reduce the margin by 25 bp for this round only.</p>${options(3,['No purchases','Buy securities'])}`:''}
  <div class="carry"><span>Last loan <b>${pct(prev.loan)}</b></span><span>From prior rate change <b>${signed((prev.move??0)/2,Number.isInteger((prev.move??0)/2)?0:1)} bp</b></span></div>
- <p>Compared with ${n?'the last quote':'today'}, will the printer’s loan rate fall, stay flat or rise?</p>
+ <p>Given your policy decision, how will Riverside Printing Company’s borrowing rate change relative to ${n?'its previous loan quote':'the opening loan quote'}? Account for monetary transmission and the bank’s credit risk premium.</p>
  ${options(1,predict)}
  ${priorities()}
  <div class="actions"><button class="primary" id="cast" disabled onclick="castVote()">Cast vote ${icon('arrow')}</button>${n?'<button onclick="ledger()">Previous votes</button>':'<button onclick="briefing()">Review briefing</button>'}</div></div>
@@ -756,7 +757,7 @@ function meetingComparison(original,practice){
    ['Savings income',cash(original.annualSaving),cash(practice.annualSaving),dollars(practice.annualSaving-original.annualSaving)]
  ]
  const budget=practice.affordable===original.affordable?'':practice.affordable?
-   ' The new quote fits the printer’s $7,000 budget.':' The new quote exceeds the printer’s $7,000 budget.'
+   ' The new quote fits the company’s $7,000 budget.':' The new quote exceeds the company’s $7,000 budget.'
  return `<div class="practice-costs"><table>
  <caption>How this meeting changed</caption>
  <thead><tr><th scope="col">Measure</th><th scope="col">Original</th><th scope="col">Practice</th><th scope="col">Change</th></tr></thead>
@@ -978,7 +979,7 @@ function districtTrace(model,rows){
  const bank=`Bank quote ${pct(row.loan)}. Half this vote (${signed(row.move/2)} bp), half the earlier vote (${signed((row.previous.move??0)/2)} bp), and the margin change (${signed(row.margin-row.previous.margin)} bp) explain the change from the previous quote.`
  const chains=[
   ['bank','Bank',[vote,bank]],
-  ['shop','Print works',[vote,bank,`Annual interest ${cash(row.annualLoan)} against a $7,000 budget. ${row.affordable?'Financing fits.':'Financing exceeds the budget.'}`,`${local.orders} orders; at least two and affordable financing are required for an extra shift. ${shiftLabel(local)}.`]],
+  ['shop','Print works',[vote,bank,`Riverside Printing Company faces annual interest of ${cash(row.annualLoan)} against a $7,000 financing budget. ${row.affordable?'Financing fits.':'Financing exceeds the budget.'}`,`${local.orders} orders; at least two and affordable financing are required for an extra shift. ${shiftLabel(local)}.`]],
   ['saver','Retiree',[vote,`Deposit rate ${pct(row.deposit)} pays ${cash(row.annualSaving)} annually on $50,000.`,`At least $1,000 in annual interest adds one print order. ${local.saver?'That order is present.':'That order is absent.'}`]],
   ['household','Household',[`Earlier print and café shifts add ${cash(c.wages)} to this week’s $80 budget.`,`The household reserves ${cash(c.reserve)}. Deposit rates and any unemployment shock affect this reserve.`,`At ${cash(c.price)} per meal it wants ${c.wanted} meals; available café seats limit purchases to ${c.meals}.`,`${cash(c.spent)} spent and ${cash(c.saved)} saved from ${cash(c.budget)} available.`]],
   ['cafe','Café',[`Household buys ${c.meals} meals; ${c.other} other diners get priority.`,`${c.sales} of ${c.seats} seats filled. ${c.helper?'Ten or more diners book a helper for next time.':'Fewer than ten diners leave the owner working alone.'}`,`Next base price ${cash(c.nextPrice)} follows occupancy. ${c.invest?'Two sellouts and affordable credit add four seats next meeting.':c.expanded?'Earlier investment has added four seats.':'Expansion requires two consecutive sellouts and affordable credit.'}`]],
@@ -993,7 +994,7 @@ function districtTrace(model,rows){
   `Relative rate moves, purchases and the earlier dollar level produce dollar index ${t.dollar.toFixed(2)}.`,
   `Partner demand and the dollar produce exports ${t.exports.toFixed(2)}. Domestic demand and the dollar produce imports ${t.imports.toFixed(2)}.`,
   `Net trade adds ${signed(spill.net)} demand points. Combined demand ${spill.demand.toFixed(2)}.`]])}
- return `<section class="district-trace" aria-label="Explore cause and effect"><h4>Why did they react?</h4><p>Select a participant · ${round.date} · Fictional, ungraded model</p>${chains.map(([id,label,steps])=>`<details data-participant="${id}"><summary>${label}</summary><ol>${steps.map(step=>`<li>${step}</li>`).join('')}</ol></details>`).join('')}<small>Earlier shifts and foreign responses arrive in a later meeting. This view explains only the selected replay prefix.</small></section>`
+ return `<section class="district-trace" aria-label="Explore cause and effect"><h4>Why did they react?</h4><p>${round.date} · Fictional, ungraded model. Follow the transmission from your policy decision to financing, expenditure and production. Some household income and international effects reflect earlier meetings.</p>${chains.map(([id,label,steps])=>`<details data-participant="${id}"><summary>${label}</summary><ol>${steps.map(step=>`<li>${step}</li>`).join('')}</ol></details>`).join('')}<small>Earlier shifts and foreign responses arrive in a later meeting. This view explains only the selected replay prefix.</small></section>`
 }
 function district(model,rows){
  const local=model.neighborhood?.(rows).at(-1)
@@ -1307,7 +1308,7 @@ function nextFocus(a,rows){
    const i=a.answers.findIndex((answer,i)=>answer!==cards[i].slot)
    if(i>=0)return {n,title:cards[i].skill,evidence:cards[i].why,hint:[
      'Trace how the bank turns your policy into a loan quote.',
-     'Compare the saver’s income with the printer’s costs.',
+     'Compare the saver’s income with the company’s costs.',
      'Check how much room the shop has in its $7,000 budget.',
      'Separate the effect of rate changes from the bank’s margin.'
    ][i]}
@@ -1359,7 +1360,7 @@ function review(k){
  ${rounds.some(r=>r.qe)?'<p>In 2009 the Fed kept its target range at 0–0.25% and supported credit through securities purchases. The chart tracks rates only.</p>':''}
  <p>Both paths began at ${rate(opening.target)}. Each decision sets the starting point for the next one. The Fed line uses the top of the target range from December 2008.</p></section>
  <section><small>Loan forecasts · Full timeline</small>
- <p>The bank quoted the printer annual interest of <strong>${cash(last.annualLoan)}</strong>. The retiree would earn <strong>${cash(last.annualSaving)}</strong> a year at the final rate.</p>
+ <p>The bank quoted the company annual interest of <strong>${cash(last.annualLoan)}</strong>. The retiree would earn <strong>${cash(last.annualSaving)}</strong> a year at the final rate.</p>
  ${rows.map((r,i)=>line(dates[i]+(rounds[i].liveBp?' · Live margin '+signed(rounds[i].liveBp,0)+' bp':''),(r.purchases==null?'':r.purchases?'Buy · ':'No buys · ')+predict[r.forecast]+' forecast · '+pct(r.loan)+' loan')).join('')}
  ${a.view==null?'':`<p>After the revision you were <b>${views[a.view].toLowerCase()}</b> about hiring. The new estimate referred to August, before your first vote.</p>`}
  </section></div>
@@ -1481,7 +1482,7 @@ function outlook(runIndex,rows){
   <label class="period-slider">Quarter<input aria-label="Comparison quarter" aria-valuetext="${points.at(-1).label}" type="range" min="0" max="${points.length-1}" value="${points.length-1}" oninput="inspectQuarter()"></label>
   <details><summary>How the comparison works</summary>
   <p>These are revised US data. Your line adds an illustrative policy effect to that history. It cannot tell us whether you would have prevented a recession.</p>
-  <p>The model compares your rate with the Fed’s, weighted by days. It treats active purchases as 0.25 percentage points of easing on either path. The final gap lasts through two more quarters. Bank-specific shocks affect the printer only.</p>
+  <p>The model compares your rate with the Fed’s, weighted by days. It treats active purchases as 0.25 percentage points of easing on either path. The final gap lasts through two more quarters. Bank-specific shocks affect the company only.</p>
   <p>One percentage point of easier policy for a quarter raises next quarter’s modeled GDP level by 0.22%. A 1% output gain raises inflation by 0.16 percentage points and lowers unemployment by 0.40 points one quarter later. GDP and inflation effects retain 60% each quarter. These are teaching assumptions.</p>
   ${rounds.some(r=>r.macroShock)?'<p>Shocks enter once in their meeting quarter and add together. Demand moves GDP, then prices and hiring. Direct inflation and unemployment shocks affect only their own indicator. Each direct shock retains 60% per quarter. Loan forecast scores are independent of these shocks.</p>':''}
   <p>For each 1% gap in GDP, the model assumes a 0.5% gap in spending and a 2% gap in investment, in the same direction. These are illustrative responses, not extra amounts added to GDP. Growth compares consecutive quarters on each path. For growth, shocks are measured first, then the effect of policy with those shocks in place.</p>

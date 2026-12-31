@@ -44,6 +44,25 @@ jobs:
             sleep 1
           done
           node checks/phase-35-browser.cjs
+      - name: Full-page scenario presentation at three widths
+        shell: bash
+        run: |
+          npm run dev -- --port 5175 --strictPort > experience-vite.log 2>&1 &
+          frontend_pid=$!
+          trap 'kill "$frontend_pid" 2>/dev/null || true' EXIT
+          for attempt in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:5175/auth > /dev/null; then break; fi
+            sleep 1
+          done
+          node checks/experience-browser.cjs
+      - name: Preserve scenario presentation screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scenario-presentation-${{ github.run_id }}
+          path: acceptance-artifacts/
+          if-no-files-found: warn
+          retention-days: 7
 
   backend-postgres:
     runs-on: ubuntu-latest

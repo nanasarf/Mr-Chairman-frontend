@@ -50,6 +50,24 @@ function dialogSupport(){
   HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','')};
   HTMLDialogElement.prototype.close=function(){this.removeAttribute('open')};
 }
+it('expands the scenario and exits without replacing the player or writing a vote',async()=>{
+  const calls=mount('/student','Student',true);
+  await screen.findByText('0 / 3 votes saved');
+  const player=screen.getByTitle('The Financial Crisis') as HTMLIFrameElement;
+  const message=(source:Window|null,origin:string)=>window.dispatchEvent(new MessageEvent('message',{
+    source,origin,data:{type:'chairman:workspace',active:true}
+  }));
+  message(player.contentWindow,'https://other.invalid');
+  expect(screen.queryByRole('region',{name:'Scenario workspace'})).toBeNull();
+  message(player.contentWindow,location.origin);
+  await screen.findByRole('region',{name:'Scenario workspace'});
+  await waitFor(()=>expect(document.body.style.overflow).toBe('hidden'));
+  fireEvent.click(screen.getByRole('button',{name:'Exit scenario'}));
+  await waitFor(()=>expect(screen.queryByRole('region',{name:'Scenario workspace'})).toBeNull());
+  expect(screen.getByTitle('The Financial Crisis')).toBe(player);
+  await waitFor(()=>expect(document.body.style.overflow).not.toBe('hidden'));
+  expect(calls.some(p=>p.endsWith('/votes'))).toBe(false);
+});
 it('waits for assignment data before mounting professor actions',async()=>{
   let release!:()=>void;
   const ready=new Promise<void>(resolve=>{release=resolve});

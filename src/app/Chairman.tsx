@@ -359,6 +359,27 @@ function TrialPlayer({scenario,trial,exit}:{scenario:Scenario;trial:Trial;exit:(
 
 function Episode({url,scenario,teaching,progress,manage,refresh}:{url:string;scenario:Scenario;teaching:boolean;progress?:Progress;manage:()=>void;refresh:()=>void}) {
   const frame=useRef<HTMLIFrameElement>(null);
+  const workspace=useRef<HTMLDivElement>(null);
+  const [expanded,setExpanded]=useState(false);
+  function exit(){
+    frame.current?.contentWindow?.postMessage({type:'chairman:exit-workspace'},location.origin);
+    setExpanded(false);
+    frame.current?.focus();
+  }
+  useEffect(()=>{
+    if(!expanded)return;
+    const changed:Element[]=[];
+    let node:Element|null=workspace.current;
+    while(node&&node.parentElement&&node!==document.body){
+      for(const sibling of Array.from(node.parentElement.children))if(sibling!==node&&!sibling.hasAttribute('inert')){
+        sibling.setAttribute('inert','');changed.push(sibling);
+      }
+      node=node.parentElement;
+    }
+    const overflow=document.body.style.overflow;
+    document.body.style.overflow='hidden';
+    return ()=>{changed.forEach(el=>el.removeAttribute('inert'));document.body.style.overflow=overflow};
+  },[expanded]);
   const [params]=useSearchParams();
   const browsing=params.get('view')==='library';
   useEffect(()=>{
@@ -377,6 +398,7 @@ function Episode({url,scenario,teaching,progress,manage,refresh}:{url:string;sce
     async function receive(e:MessageEvent){
       const child=frame.current?.contentWindow;
       if(!child||e.source!==child||e.origin!==location.origin)return;
+      if(e.data?.type==='chairman:workspace'){setExpanded(e.data.active===true);return}
       if(teaching&&e.data?.type==='chairman:manage'){latest.current.manage();return}
       if(enabled&&!teaching&&e.data?.type==='chairman:practice'){
         const {id,body}=e.data;
@@ -434,14 +456,16 @@ function Episode({url,scenario,teaching,progress,manage,refresh}:{url:string;sce
       votes:teaching?[]:progress?.votes??[]},location.origin);
   }
   useEffect(sync,[progress,enabled,teaching]);
-  return <>
+  return <div ref={workspace} className={expanded?'episode-workspace expanded':'episode-workspace'}
+    role={expanded?'region':undefined} aria-label={expanded?'Scenario workspace':undefined}>
+    {expanded&&<div className="episode-workspace-bar"><strong>{scenario.title}</strong><button onClick={exit}>Exit scenario</button></div>}
     {syncState&&<div role="status" className="practice-sync">
       {syncState==='saving'?'Saving practice…':syncState==='saved'?'Practice saved':syncState==='failed'?
         <>Practice not saved. <button onClick={()=>retry.current?.()}>Retry save</button></>:
         <>Another tab saved different practice. <button onClick={()=>location.reload()}>Reload saved work</button></>}
     </div>}
     <iframe title={scenario.title} ref={frame} src={src} onLoad={sync}/>
-  </>;
+  </div>;
 }
 
 function changeLabel(kind:ShockKind,bp:number){

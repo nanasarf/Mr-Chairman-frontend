@@ -26,7 +26,9 @@ console.log({cases,wins})
 const noop=()=>{}
 const el={classList:{toggle:noop},cloneNode:noop,replaceWith:noop,getContext:noop,focus:noop,showModal:noop,pause:noop}
 const sent=[]
-const parent={postMessage:m=>sent.push(m)}
+// Presentation events are separate from the ballot/practice write protocol.
+const workspaceEvents=[]
+const parent={postMessage:m=>m.type==='chairman:workspace'?workspaceEvents.push(m):sent.push(m)}
 let receive
 const context=vm.createContext({structuredClone,document:{getElementById:()=>el,body:el,querySelector:()=>el,querySelectorAll:()=>[]},
   matchMedia:()=>({matches:true}),setInterval:noop,clearInterval:noop,crypto:require('node:crypto'),

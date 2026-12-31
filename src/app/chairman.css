@@ -282,3 +282,8 @@ body .login-form a{color:#ffc496;text-decoration:underline}
 .mc-results .practice-report b{display:block;font-size:21px;color:#ffda85;font-variant-numeric:tabular-nums}
 
 .participant-summary{margin-top:18px;border-top:1px solid #343948;padding-top:16px}.participant-summary h4{margin:0}.participant-summary p{font-size:.85rem;color:#c3cad6;line-height:1.5}.participant-summary dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}.participant-summary dl>div{padding:12px;background:#151b26;border:1px solid #343948;border-radius:8px}.participant-summary dt{color:#ffca78;font-weight:700}.participant-summary dd{margin:8px 0 0;line-height:1.5}
+.episode-workspace.expanded{position:fixed;inset:0;z-index:2000;background:#0b0d12;display:flex;flex-direction:column;overflow:hidden}
+.episode-workspace-bar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 24px;border-bottom:1px solid #393b46;flex-shrink:0}
+#main .episode-workspace.expanded iframe{width:100%;height:100%;min-height:0;flex:1;border:0}
+.episode-workspace.expanded .practice-sync{padding:8px 24px;flex-shrink:0}
+@media(max-width:600px){.episode-workspace-bar{padding:10px 12px}.episode-workspace-bar strong{font-size:14px}}

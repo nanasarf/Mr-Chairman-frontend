@@ -1,20 +1,20 @@
 // Rates and fictional lending margins in basis points. After December 2008
 // the comparison series uses the upper bound of the federal funds range.
 const calendar=[
- ['2007-09-18',1,'Housing cracks',475,225,'A printer needs a new press. Its bank is reconsidering the loan as houses sit unsold.'],
- ['2007-10-31',1,'A second look',450,225,'Hiring looks stronger after a revision. September’s decision is still working through the bank.'],
- ['2007-12-11',2,'Credit tightens',425,250,'The bank wants a bigger cushion against losses. A retiree relies on interest from the same bank.'],
- ['2008-01-22',2,'An emergency call',350,300,'The outlook has weakened before the scheduled meeting. The printer has a week to renew a credit line. How much can you do now?'],
- ['2008-01-30',2,'Eight days later',300,325,'More borrowers are struggling to qualify. Last week’s vote is still passing through to loan quotes.'],
- ['2008-03-18',3,'Bear Stearns',225,425,'JPMorgan has agreed to buy Bear Stearns. Lenders are nervous about who can repay them. The printer’s bank raises its margin.'],
- ['2008-04-30',3,'A costly pause',200,400,'Spending is weak, but energy prices are climbing. The shop faces a higher delivery bill even if borrowing gets cheaper.'],
- ['2008-09-16',4,'After Lehman',200,500,'Lehman Brothers filed for bankruptcy yesterday. The shop’s bank wants more protection against losses. Inflation is still a concern.'],
- ['2008-10-08',5,'A coordinated response',150,575,'Central banks are consulting across borders. Customers are delaying orders. Will a cut reach the shop if the bank widens its margin?'],
- ['2008-10-29',5,'Orders dry up',100,600,'Households are pulling back on spending. A cheaper loan matters less if the printer cannot find enough work.'],
- ['2008-12-16',6,'The lower bound',25,575,'Production and employment are falling. The lowest setting here represents a 0–0.25% range. What room do you have left?'],
- ['2009-03-18',7,'Beyond rate cuts',25,525,'The Fed can buy longer-term securities to ease credit conditions. Would you support purchases as well as setting the overnight rate?'],
- ['2009-06-24',7,'Signs of stability',25,450,'The contraction appears to be slowing. The bank is easing its terms. Should purchase support continue?'],
- ['2009-12-16',8,'A fragile recovery',25,375,'Activity is picking up, but employers remain reluctant to hire. The printer must decide whether to order the press.']
+ ['2007-09-18',1,'Housing cracks',475,225,'Riverside Printing Company plans to finance a new production press, but its lender is reassessing credit risk as the housing market weakens. Set monetary policy while weighing investment and employment against inflation risk.'],
+ ['2007-10-31',1,'A second look',450,225,'Revised employment data suggest stronger hiring than initially reported. Assess whether this changes your policy judgment while the previous rate decision continues to pass through to commercial borrowing costs.'],
+ ['2007-12-11',2,'Credit tightens',425,250,'The lender increases its credit risk premium, raising the cost of financing Riverside Printing Company’s equipment investment. Consider how monetary easing would affect the company, while reducing interest income for deposit-dependent households.'],
+ ['2008-01-22',2,'An emergency call',350,300,'The economic outlook has deteriorated before the scheduled policy meeting. Riverside Printing Company must renew its credit line within a week; weigh the case for an emergency rate reduction against the limits of monetary transmission.'],
+ ['2008-01-30',2,'Eight days later',300,325,'Credit standards continue to tighten while the previous policy decision is still passing through to borrowing rates. Distinguish a lower policy target from an immediate improvement in firms’ access to finance.'],
+ ['2008-03-18',3,'Bear Stearns',225,425,'JPMorgan has agreed to acquire Bear Stearns, intensifying concern about counterparty risk. Riverside Printing Company’s lender raises its risk premium; assess whether a policy rate reduction can offset that tightening.'],
+ ['2008-04-30',3,'A costly pause',200,400,'Weak expenditure and rising energy prices create a conflict between output stabilization and inflation control. Riverside Printing Company faces higher delivery costs, so cheaper credit would address only part of its operating pressure.'],
+ ['2008-09-16',4,'After Lehman',200,500,'Lehman Brothers filed for bankruptcy yesterday, and the company’s lender demands a larger credit risk premium. Weigh financial instability and weakening activity against the continuing inflation concern.'],
+ ['2008-10-08',5,'A coordinated response',150,575,'Central banks are consulting across borders as customers postpone orders and bank lending margins widen. Consider whether coordinated monetary easing can support investment when private credit conditions are tightening.'],
+ ['2008-10-29',5,'Orders dry up',100,600,'Households are reducing consumption, weakening demand for Riverside Printing Company’s output. Evaluate the distinction between making equipment investment affordable and giving the company sufficient orders to expand production.'],
+ ['2008-12-16',6,'The lower bound',25,575,'Production and employment are contracting as the policy target approaches its effective lower bound. The lowest setting represents the upper bound of the 0–0.25% target range; assess the remaining scope for conventional monetary policy.'],
+ ['2009-03-18',7,'Beyond rate cuts',25,525,'With the policy rate at its lower bound, the Federal Reserve can purchase longer-term securities to ease financial conditions. Evaluate asset purchases alongside your rate decision and forecast their effect on the company’s borrowing cost.'],
+ ['2009-06-24',7,'Signs of stability',25,450,'The contraction appears to be moderating and the lender is reducing its credit premium. Assess whether continued asset purchases remain justified while distinguishing early stabilization from a sustained recovery.'],
+ ['2009-12-16',8,'A fragile recovery',25,375,'Economic activity is improving, but employers remain reluctant to hire. Riverside Printing Company is reconsidering its equipment investment; evaluate how financing conditions and expected demand influence the decision.']
 ].map(([id,chapter,title,actual,margin,scene],i)=>({
  id,chapter,title,actual,margin,scene,qe:i>=11,
  fiscal:id>='2008-09-16',trade:id>='2008-10-08',

@@ -439,3 +439,10 @@ summary{cursor:pointer;font-weight:700;padding:12px 0}.print details{border-top:
 
  .district-trace{margin:16px 0;padding:16px;border:1px solid #516474;border-radius:12px;background:#101e31;color:#fffaf1}.district-trace h4{margin:0;font-size:20px}.district-trace>p,.district-trace>small{color:#c7d6df;line-height:1.5}.district-trace details{border-top:1px solid #516474;padding:10px 0}.district-trace summary{cursor:pointer;min-height:44px;align-content:center;font-weight:bold}.district-trace summary:focus-visible{outline:3px solid #ffc43c;outline-offset:3px}.district-trace details[open] summary{color:#70edcf}.district-trace ol{padding-left:28px;max-width:76ch}.district-trace li{padding:6px 0 6px 8px;line-height:1.6}.district-trace li::marker{color:#ffc43c;font-weight:bold}
  .district-hotspot rect{fill:transparent;stroke:transparent;stroke-width:4;cursor:pointer}.district-hotspot:hover rect,.district-hotspot:focus rect{fill:#ffc43c18;stroke:#ffc43c}.district-hotspot:focus{outline:none}
+.district-trace{max-width:88ch;margin-inline:auto}
+.district-trace>p{max-width:72ch;margin-block:12px 24px}
+.district-trace details{margin-block:8px;padding-block:14px}
+.district-trace ol{display:grid;gap:10px;margin-block:12px 20px}
+.district-trace li{padding-block:8px;line-height:1.7}
+.meeting-lead>p{max-width:72ch;line-height:1.7}
+.ballot>p{max-width:68ch;line-height:1.65;margin-block:24px 14px}
