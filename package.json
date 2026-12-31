@@ -1,5 +1,5 @@
 {
-  "name": "simulation-platform-frontend",
+  "name": "mr-chairman-frontend",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -11,12 +11,13 @@
     "test:watch": "vitest",
     "preview": "vite preview",
     "test:world:browser": "playwright test",
-    "world:generate": "node scripts/generate-honeyville.mjs"
+    "world:generate": "node scripts/generate-honeyville.mjs",
+    "test:episode": "node episode.check.cjs",
+    "test:causality": "node episode.check.cjs && node checks/phase-35-dom.cjs"
   },
   "dependencies": {
     "@microsoft/signalr": "^8.0.7",
     "@tanstack/react-query": "^5.90.0",
-    "phaser": "4.2.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-router-dom": "^7.9.0"
@@ -30,7 +31,9 @@
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "@vitejs/plugin-react": "^4.7.0",
+    "axe-core": "4.14.1",
     "jsdom": "^26.1.0",
+    "phaser": "4.2.1",
     "typescript": "~5.9.2",
     "vite": "^6.3.6",
     "vitest": "^3.2.4"

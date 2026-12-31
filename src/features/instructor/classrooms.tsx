@@ -1,5 +1,6 @@
+import {studentName} from '../../app/Chairman';
 import {ApiProblem} from '../../lib/errors/problem';
-import { ClassroomSessions } from './classroom-sessions';
+
 import {useEffect,useRef,useState} from 'react';import {Link,useLocation,useNavigate,useParams} from 'react-router-dom';import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';import {useAuth,useRuntime} from '../../app/runtime';import {courseService} from '../courses/service';import {keys} from '../../lib/api/query';import {ErrorState,EmptyState,LoadingState} from '../../components/states';import type {ClassroomSummary} from '../../types/classrooms';import type {ClassroomClosureImpact,CloseClassroomRequest,ClassroomClosureReceipt} from '../../types/session-workflow-v1';
 export function ClassroomListPage(){
   const{api}=useRuntime();const{user}=useAuth();const location=useLocation();const[page,setPage]=useState(1);const[creating,setCreating]=useState(false);
@@ -32,7 +33,7 @@ function CreateClassroomForm({classrooms,onCancel}:{classrooms:ClassroomSummary[
       <div className="button-row"><button type="submit" disabled={create.isPending}>{create.isPending?'Creating…':'Create classroom'}</button><button type="button" className="secondary" disabled={create.isPending} onClick={onCancel}>Cancel</button></div>
     </form></section>;
 }
-function ClassroomCard({classroom:c}:{classroom:ClassroomSummary}){return <article className="card"><p>{c.courseCode}</p><h2>{c.name}</h2><p>{c.courseName}</p><div className="button-row"><Link to={`/instructor/classrooms/${c.classroomId}`}>Open classroom</Link></div><ClassroomClosure classroomId={c.classroomId} classroomName={c.name}/></article>}
+function ClassroomCard({classroom:c}:{classroom:ClassroomSummary}){return <article className="card room-tile"><p className="eyebrow">{c.courseCode}</p><h2>{c.name}</h2><p>{c.courseName}</p><div className="button-row"><Link className="button-link" to={`/instructor/classrooms/${c.classroomId}`}>Open classroom</Link></div><ClassroomClosure classroomId={c.classroomId} classroomName={c.name}/></article>}
 export function ClassroomDetailPage() {
   const { api } = useRuntime(); const { user } = useAuth(); const id = useParams().classroomId ?? '';
   const qc = useQueryClient(); const s = courseService(api);
@@ -44,11 +45,11 @@ export function ClassroomDetailPage() {
   if(classroom.isPending) return <LoadingState label="Loading classroom"/>;
   if(classroom.isError) return <ErrorState error={classroom.error} retry={() => void classroom.refetch()}/>;
   return <><header className="page-heading"><h1>{classroom.data.name}</h1><p>{classroom.data.courseName} · {classroom.data.courseCode}</p></header>
-    <div className="button-row"><a className="button-link" href="#classroom-sessions">Assign student roles</a><Link className="button-link secondary" to={`/instructor/scenarios?show=Ready&launchFor=${encodeURIComponent(id)}`}>Add a session</Link></div>
-    <ClassroomSessions key={id} classroomId={id}/>
+    <Link className="button-link" to={`/instructor?room=${encodeURIComponent(id)}`}>Assign an episode</Link>
+
     <ClassroomCodeCard classroomId={id}/>
     <section><h2>Pending join requests</h2>{requests.isPending?<LoadingState label="Loading requests"/>:requests.isError?<ErrorState error={requests.error} retry={()=>void requests.refetch()}/>:requests.data.length===0?<p className="muted">No students are waiting to join.</p>:<div className="card-grid">{requests.data.map(r=><article className="card" key={r.id}><h3>Student request</h3><p>Requested {new Date(r.requestedAt).toLocaleString()}</p><button aria-label="Approve classroom request" disabled={decide.isPending} onClick={()=>decide.mutate({requestId:r.id,approve:true})}>Approve</button><button className="secondary" aria-label="Reject classroom request" disabled={decide.isPending} onClick={()=>decide.mutate({requestId:r.id,approve:false})}>Reject</button></article>)}</div>}{decide.error && <ErrorState error={decide.error}/>}</section>
-    <section><h2>Class members</h2><p>Members can enter an open session, then choose a role or receive one from you. Use the session’s role controls above.</p>{roster.isPending?<LoadingState label="Loading members"/>:roster.isError?<ErrorState error={roster.error}/>:roster.data.length===0?<p className="muted">No approved members yet.</p>:<div className="card-grid">{roster.data.map(x=><article className="card" key={x.participantUserId}><h3>{x.userName||x.email||'Member'}</h3><p>{x.email}</p></article>)}</div>}</section>
+    <section><h2>Class members</h2><p>Approved students can play assigned episodes.</p>{roster.isPending?<LoadingState label="Loading members"/>:roster.isError?<ErrorState error={roster.error}/>:roster.data.length===0?<p className="muted">No approved members yet.</p>:<div className="card-grid">{roster.data.map(x=><article className="card" key={x.participantUserId}><h3>{studentName(x)}</h3></article>)}</div>}</section>
     <section className="card"><h2>Close classroom</h2><p>Closing prevents further access and cancels active simulations. Historical results and records are preserved.</p><ClassroomClosure classroomId={id} classroomName={classroom.data.name} onClosed={()=>navigate('/instructor/classrooms',{replace:true,state:{classroomClosed:true}})}/></section></>;
 }
 

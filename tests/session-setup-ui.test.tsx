@@ -12,7 +12,7 @@ import { json, sessionId, sessionTransport, tokens, vault } from './helpers';
 const base = { session: { id: sessionId, status: 'Draft', currentRound: 1, currentPhase: 'Briefing', version: 1 }, classroom: { id: 'class-1', name: 'Economics 101' }, scenario: { id: 'scenario-1', title: 'Market Simulation', publishedVersion: 1 }, model: { identifier: 'Economics.ShortRunMacro', version: '1.0.0' }, readiness: { isReady: false, blockers: [{ code: 'not_ready' }] } };
 const role = { code: 'GOV', name: 'Government', minimumParticipants: 1, maximumParticipants: 1, capabilities: [] };
 
-async function mountSetup(initial: { teams?: unknown[] | null; participants?: unknown[] | null; roleAssignments?: unknown[] | null; failTeamCreate?: boolean; stallSetupAfterCreate?: boolean; delayTeamCreate?: boolean;status?:string } = {}) {
+async function mountSetup(initial: { teams?: unknown[] | null; participants?: unknown[] | null; roleAssignments?: unknown[] | null; failTeamCreate?: boolean; stallSetupAfterCreate?: boolean; teamCreateGate?: Promise<void>;status?:string } = {}) {
   let teams = initial.teams ?? [];
   let participants = initial.participants ?? [];
   let roleAssignments = initial.roleAssignments ?? [];
@@ -26,7 +26,7 @@ async function mountSetup(initial: { teams?: unknown[] | null; participants?: un
     if (path.endsWith('/join-requests')) return json([]);
     if (path.endsWith('/setup') && method === 'GET') { if (stallNextSetup) return new Promise<Response>(() => {}); return json({ ...base,session:{...base.session,status:initial.status??'Draft',isOpen}, teams, participants, availableRoles: [role], roleAssignments, readiness: { isReady: false, blockers: [{ code: 'setup_incomplete' }] } }); }
     if(path.endsWith('/open')||path.endsWith('/close')){isOpen=path.endsWith('/open');return new Response(null,{status:204});}
-    if (path.endsWith('/teams') && method === 'POST') { if (initial.delayTeamCreate) await new Promise(resolve => setTimeout(resolve, 50)); if (initial.failTeamCreate) return json({ title: 'Team failed', detail: 'Team could not be created.' }, 500); const newTeam = { teamId: 'team-a', name: (calls.at(-1)?.body as { name: string }).name, members: [] }; teams = [...teams, newTeam]; stallNextSetup = !!initial.stallSetupAfterCreate; return json({ id: newTeam.teamId }, 201); }
+    if (path.endsWith('/teams') && method === 'POST') { if (initial.teamCreateGate) await initial.teamCreateGate; if (initial.failTeamCreate) return json({ title: 'Team failed', detail: 'Team could not be created.' }, 500); const newTeam = { teamId: 'team-a', name: (calls.at(-1)?.body as { name: string }).name, members: [] }; teams = [...teams, newTeam]; stallNextSetup = !!initial.stallSetupAfterCreate; return json({ id: newTeam.teamId }, 201); }
     if (path.endsWith('/teams/team-a/members')) { const body = calls.at(-1)?.body as { userId: string }; participants = participants.map((p: any) => p.userId === body.userId ? { ...p, teamId: 'team-a' } : p); return new Response(null, { status: 204 }); }
     if (path.includes('/participants/') && path.endsWith('/move')) { const userId = path.split('/participants/')[1].split('/')[0]; const target = (calls.at(-1)?.body as { targetTeamId: string }).targetTeamId; participants = participants.map((p: any) => p.userId === userId ? { ...p, teamId: target } : p); return new Response(null, { status: 204 }); }
     if (path.endsWith('/remove')) { const userId = path.split('/members/')[1].split('/')[0]; participants = participants.map((p: any) => p.userId === userId ? { ...p, teamId: null } : p); return new Response(null, { status: 204 }); }
@@ -75,12 +75,15 @@ describe('instructor session setup', () => {
   });
 
   it('creates a team, returns the button to idle, and keeps the created card visible', async () => {
-    const s = await mountSetup({ delayTeamCreate: true });
+    let release!: () => void;
+    const teamCreateGate = new Promise<void>(resolve => { release = resolve; });
+    const s = await mountSetup({ teamCreateGate });
     await screen.findByText('No students have joined this session yet.');
     await userEvent.type(screen.getByLabelText('New team name'), 'Team A');
     await userEvent.click(screen.getByRole('button', { name: 'Create team' }));
     // The mutation should expose its pending state while the POST is in flight.
     expect(await screen.findByRole('button', { name: 'Creating…' })).toBeDisabled();
+    release();
     expect(await screen.findByRole('heading', { name: 'Team A' })).toBeVisible();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Create team' })).toBeEnabled());
     expect(s.calls.filter(call => call.path.endsWith('/teams') && call.method === 'POST')).toHaveLength(1);

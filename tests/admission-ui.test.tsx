@@ -48,7 +48,14 @@ async function student(options:{member?:boolean;pending?:boolean;rejected?:boole
 }
 async function request(){const area=within((await screen.findByRole('heading',{name:'Join a classroom'})).closest('section')!);await userEvent.type(await area.findByLabelText('Classroom code'),'code1234');await userEvent.click(area.getByRole('button',{name:'Request to join'}));return area;}
 it('submits the correct classroom payload and recovers Pending from server requests',async()=>{const s=await student();const area=await request();expect(await area.findByText('Waiting for instructor approval.')).toBeVisible();expect(s.calls.find(x=>x.path.endsWith('/classroom-join-requests'))?.body).toEqual({code:'CODE1234'});s.queries.clear();});
-it('never requests retired session-code endpoints and joins an open session directly',async()=>{const s=await student({member:true});expect(await screen.findByText('You are a member of 251.')).toBeVisible();expect(screen.queryByLabelText('Session code')).toBeNull();await userEvent.click(await screen.findByRole('button',{name:'Join session'}));await waitFor(()=>expect(s.calls.some(x=>x.method==='POST'&&x.path.endsWith('/sessions/session-1/join'))).toBe(true));expect(s.calls.some(x=>x.path.includes('session-join-requests'))).toBe(false);s.queries.clear();});
+it('links members to episodes without requesting retired sessions',async()=>{
+ const s=await student({member:true});
+ expect(await screen.findByText('You are a member of 251.')).toBeVisible();
+ expect(screen.getByRole('link',{name:'Browse episodes'})).toHaveAttribute('href','/student');
+ expect(screen.queryByLabelText('Session code')).toBeNull();
+ expect(s.calls.some(c=>c.path.includes('/sessions')||c.path.includes('/session-'))).toBe(false);
+ s.queries.clear();
+});
 it('membership wins over rejected history',async()=>{const s=await student({member:true,rejected:true});expect(await screen.findByText('You are a member of 251.')).toBeVisible();expect(screen.queryByText(/Your classroom request was not approved/)).toBeNull();s.queries.clear();});
 it('allows rejected classroom requests to be retried under the existing backend policy',async()=>{const s=await student({rejected:true});const area=await request();expect(await area.findByText('Waiting for instructor approval.')).toBeVisible();s.queries.clear();});
 it('routes backend Draft sessions to admission setup',async()=>{
