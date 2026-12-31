@@ -1095,7 +1095,21 @@ console.log('Workbook restoration, save ordering and stale-tab protection passed
    assert.ok(Object.values(r).every(Number.isFinite));
   });
   assert.equal(summary.score,score);
+  assert.equal(summary.participants.length,2);
+  const person=summary.participants.find(p=>p.id==='complete');
+  assert.equal(person.score,score);
+  assert.equal(person.complete,true);
+  person.meetings.forEach((entry,i)=>{
+   const rows=model.run(votes),local=model.neighborhood(rows)[i];
+   assert.equal(entry.reactions.spent,local.cafe.spent);
+   assert.equal(entry.correct,rows[i].forecast===rows[i].outcome);
+   assert.equal(entry.target,rows[i].target);
+  });
+  const unfinished=summary.participants.find(p=>p.id==='partial');
+  assert.equal(unfinished.meetings.length,1);
+  assert.equal(unfinished.score,votes.length===1?score:null);
   const rejected=analyze({...input,scores:{complete:-1,partial:-1}});
+  assert.equal(rejected.participants.some(p=>p.id==='complete'),false);
   assert.equal(rejected.skipped,votes.length===1?2:1);
   assert.equal(rejected.meetings.at(-1).count,0);
  }
