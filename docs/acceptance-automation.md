@@ -14,6 +14,14 @@ Checks out backend commit 281ed68f40b83bf2970c08c0690f94c037a606c4 from PR #1. .
 
 The backend pin makes the tested pairing explicit. Update it deliberately when backend PR #1 changes. This job compiles the referenced test projects, but only executes the named episode tests; it does not claim a full legacy integration run.
 
+## Full classroom browser lifecycle
+
+The separate `classroom-browser` job hosts the actual API and Vite frontend on loopback with a disposable PostgreSQL database named `chairman_browser`. It uses real registration, JWT sign-in and two isolated Chromium contexts for professor and student. A third synthetic account checks enrollment isolation. The professor role is provisioned directly in this disposable fixture database; production self-service role elevation is not added.
+
+`checks/classroom-lifecycle.cjs` is restricted to CI and the fixed local database. It sets up a synthetic course and enrollment, assigns meetings 8–9 through the professor interface, casts student votes, reloads saved progress, pauses and resumes voting, verifies the completed forecast score and individual consequence analytics, and finishes the assignment. API checks also reject an unenrolled account, student access to professor results, and voting while paused or finished. No network routes are mocked and no browser state is injected. Account passwords are generated for the run and are not printed.
+
+This tests the real frontend/API/database pairing on an isolated runner. External hosting configuration, human visual review and assistive-technology behavior remain separate checks. The backend commit is the same explicit pin as the model/database job.
+
 ## Remaining release gates
 
-Passing CI does not substitute for visual design review, assistive-technology review, or the full two-account browser classroom lifecycle on a deployment. Those remain separate until observed. Workflow execution results must be checked before claiming any automated gate has passed.
+Passing CI does not substitute for visual design review, assistive-technology review, or verification of an externally hosted deployment. Those remain separate until observed. Workflow execution results must be checked before claiming any automated gate has passed.
