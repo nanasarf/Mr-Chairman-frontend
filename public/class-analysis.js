@@ -4,7 +4,9 @@ importScripts('simulation.js','economy.js','macro.js')
 function analyzeClass({rules,live,macroShocks,votes,scores={}}){
   const scenario=creditModel(rules,live,macroShocks)
   const meetings=scenario.rounds.map(r=>({
-    date:r.date,fed:r.actual,count:0,cut:0,hold:0,raise:0,buys:r.qe?0:null,hits:0,target:0
+    date:r.date,fed:r.actual,count:0,cut:0,hold:0,raise:0,buys:r.qe?0:null,hits:0,target:0,
+    reactions:{financed:0,shifts:0,spent:0,saved:0,cafeSales:0,stockReturn:0,bondYield:0,
+      governmentCount:0,support:0,tradeCount:0,netTrade:0}
   }))
   const groups=meetings.map(()=>new Map())
   const ballots=new Map()
@@ -24,6 +26,9 @@ function analyzeClass({rules,live,macroShocks,votes,scores={}}){
       continue
     }
     if(replay.complete&&scores[id]!==replay.score){skipped++;continue}
+    const neighborhood=scenario.neighborhood(replay.history)
+    const markets=scenario.markets.path(replay.history)
+    const spillovers=scenario.spillovers.path(replay.history)
     replay.history.forEach((state,i)=>{
       const m=meetings[i]
       m.count++
@@ -31,6 +36,13 @@ function analyzeClass({rules,live,macroShocks,votes,scores={}}){
       if(state.purchases)m.buys++
       m.hits+=Number(state.forecast===state.outcome)
       m.target+=state.target
+      const r=m.reactions,local=neighborhood[i],market=markets[i],spill=spillovers[i]
+      r.financed+=Number(state.affordable)
+      r.shifts+=Number(local.shift)
+      r.spent+=local.cafe.spent;r.saved+=local.cafe.saved;r.cafeSales+=local.cafe.sales
+      r.stockReturn+=market.change;r.bondYield+=market.yieldBp
+      if(spill){r.governmentCount++;r.support+=spill.support}
+      if(spill?.trade){r.tradeCount++;r.netTrade+=spill.net}
       // Group by the actual transmission path. Equal votes can have different outcomes.
       const margin=state.margin-state.previous.margin
       const policy=state.loan-state.previous.loan-margin
@@ -50,6 +62,9 @@ function analyzeClass({rules,live,macroShocks,votes,scores={}}){
   }
   meetings.forEach((m,i)=>{
     if(m.count)m.target/=m.count
+    if(m.count)for(const key of ['spent','saved','cafeSales','stockReturn','bondYield'])m.reactions[key]/=m.count
+    if(m.reactions.governmentCount)m.reactions.support/=m.reactions.governmentCount
+    if(m.reactions.tradeCount)m.reactions.netTrade/=m.reactions.tradeCount
     m.cases=Array.from(groups[i].values()).sort((a,b)=>
       b.misses-a.misses||b.count-a.count||a.move-b.move||a.policy-b.policy||a.margin-b.margin)
   })
@@ -67,3 +82,4 @@ function analyzeClass({rules,live,macroShocks,votes,scores={}}){
 }
 
 self.onmessage=({data})=>self.postMessage(analyzeClass(data))
+
