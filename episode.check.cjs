@@ -1069,3 +1069,35 @@ console.log('Workbook restoration, save ordering and stale-tab protection passed
  assert.ok(render(model,rows).includes('role="group"'))
  console.log('Scene selection, focus transfer, expanded panel replay and conditional hotspots passed')
 }
+
+{
+ for(let first=1;first<=14;first++)for(let last=first;last<=14;last++){
+  const rules={first,last,policy:31},model=configure(rules);
+  const votes=model.rounds.map((r,i)=>({student:'complete',meeting:i+1,move:0,forecast:1,concern:first===1&&i>0?0:null,purchases:r.qe?true:null}));
+  const partial={...votes[0],student:'partial'};
+  const score=model.replay(votes).score;
+  const input={rules,votes:[...votes,partial],scores:{complete:score,...(votes.length===1?{partial:score}:{})}};
+  const frozen=JSON.stringify(input),summary=analyze(input);
+  assert.equal(JSON.stringify(input),frozen);
+  summary.meetings.forEach((m,i)=>{
+   const histories=[model.run(votes),...(i===0?[model.run([partial])]:[])];
+   const locals=histories.map(rows=>model.neighborhood(rows)[i]);
+   const market=histories.map(rows=>model.markets.path(rows)[i]);
+   const r=m.reactions;
+   assert.equal(m.count,histories.length);
+   assert.equal(r.financed,histories.filter(rows=>rows[i].affordable).length);
+   assert.equal(r.shifts,locals.filter(l=>l.shift).length);
+   assert.equal(r.spent,locals.reduce((s,l)=>s+l.cafe.spent,0)/m.count);
+   assert.equal(r.stockReturn,market.reduce((s,t)=>s+t.change,0)/m.count);
+   assert.equal(r.bondYield,market.reduce((s,t)=>s+t.yieldBp,0)/m.count);
+   assert.equal(r.governmentCount,first+i>=8?m.count:0);
+   assert.equal(r.tradeCount,first+i>=9?m.count:0);
+   assert.ok(Object.values(r).every(Number.isFinite));
+  });
+  assert.equal(summary.score,score);
+  const rejected=analyze({...input,scores:{complete:-1,partial:-1}});
+  assert.equal(rejected.skipped,votes.length===1?2:1);
+  assert.equal(rejected.meetings.at(-1).count,0);
+ }
+ console.log('Professor participant diagnostics: 105 assignment windows, partial denominators, grade isolation and rejected scores passed');
+}
