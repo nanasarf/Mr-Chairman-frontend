@@ -52,3 +52,28 @@ it('offers retry after worker failure without keeping an earlier report visible'
  expect(WorkerStub.instances).toHaveLength(2);
  expect(screen.getByRole('status')).toHaveTextContent('Calculating class results');
 });
+it('compares an individual with the class and distinguishes unfinished votes from completed forecast scores',()=>{
+ vi.stubGlobal('Worker',WorkerStub);
+ render(<ClassAnalysis data={data} names={new Map([['one','Ama'],['partial','Kojo']])}/>);
+ const output={...report(),participants:[
+  {id:'one',complete:true,score:2,meetings:[{target:300,correct:true,reactions:{...reaction}},{target:275,correct:true,reactions:{...reaction,spent:60,saved:20}}]},
+  {id:'partial',complete:false,score:null,meetings:[{target:325,correct:false,reactions:{...reaction,spent:30,saved:50}}]}
+ ]};
+ WorkerStub.instances[0].send(output);
+ fireEvent.change(screen.getByLabelText('Review participant outcomes'),{target:{value:'partial'}});
+ expect(screen.getByRole('status')).toHaveTextContent('No saved vote for Kojo at this meeting');
+ expect(screen.queryByRole('region',{name:'Individual participant consequences'})).not.toBeInTheDocument();
+ fireEvent.change(screen.getByLabelText('Votes by meeting'),{target:{value:'0'}});
+ let person=screen.getByRole('region',{name:'Individual participant consequences'});
+ expect(within(person).getByText('In progress · 1 / 2 votes saved')).toBeInTheDocument();
+ expect(within(person).getByText(/spent \$30.00 · saved \$50.00/)).toBeInTheDocument();
+ expect(within(person).queryByText(/Forecast score/)).not.toBeInTheDocument();
+ expect(screen.getByRole('region',{name:'Participant consequences'})).toHaveTextContent('Mean spent $48.00');
+ fireEvent.change(screen.getByLabelText('Review participant outcomes'),{target:{value:'one'}});
+ person=screen.getByRole('region',{name:'Individual participant consequences'});
+ expect(within(person).getByText('Forecast score 2 / 2')).toBeInTheDocument();
+ expect(within(person).getByText(/Target 3.00% · Loan forecast correct/)).toBeInTheDocument();
+ fireEvent.change(screen.getByLabelText('Review participant outcomes'),{target:{value:''}});
+ expect(screen.queryByRole('region',{name:'Individual participant consequences'})).not.toBeInTheDocument();
+ expect(WorkerStub.instances[0].postMessage).toHaveBeenCalledTimes(1);
+});
