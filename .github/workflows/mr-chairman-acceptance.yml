@@ -148,3 +148,11 @@ jobs:
             exit 1
           fi
           node checks/classroom-lifecycle.cjs
+      - name: Preserve accessibility report and classroom screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: classroom-accessibility-${{ github.run_id }}
+          path: acceptance-artifacts/
+          if-no-files-found: warn
+          retention-days: 7
