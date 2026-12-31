@@ -32,3 +32,11 @@ The full frontend suite passed all 258 tests with `--maxWorkers=2`. An initial d
 The accepted sequence remains: 28 macro consequences; 29 scenario participants; 30 behavioral feedback; 31 stock/bond/credit reactions; 32 household/firm decisions; 33 government/international responses; 34 animated environment; 35 interactive cause and effect; 36 scoring and professor analytics.
 
 This is the first Phase 36 increment. Phase 35 remains published and unmerged. Visual and classroom acceptance are still needed for release; local development does not satisfy those gates.
+
+## Individual student review
+
+The meeting summary now includes an optional student selector alongside the class aggregate. Verified completed and partial official submissions are available. The individual view shows that meeting's target, loan forecast result and participant consequences. Completed authoritative forecast scores appear separately; unfinished submissions show saved-vote progress without a provisional final score. A missing meeting displays “No saved vote” rather than projecting a future decision. Practice work and simulated prosperity remain outside official grading.
+
+The worker emits compact per-student meeting summaries derived from the same reaction records used in class aggregation. No names are sent to the worker; the existing professor roster supplies labels. Invalid submissions and completed score mismatches are excluded from both individual and aggregate views. Old worker replies remain fenced when classroom snapshots change.
+
+Validation: 24 focused React tests passed, along with individual-output parity checks across all 105 assignment windows, the complete episode/DOM suite and production build. The full regression suite passed all 259 tests with --maxWorkers=2. Live and visual acceptance remain pending.
