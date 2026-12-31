@@ -1,0 +1,77 @@
+name: Mr. Chairman acceptance
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [migration/mr-chairman]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chairman-acceptance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm test -- --maxWorkers=2
+      - run: npm run test:causality
+      - run: npx playwright install --with-deps chromium
+      - name: Browser acceptance at three viewport sizes
+        shell: bash
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory public > server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:8765/before-the-vote.html > /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          node checks/phase-35-browser.cjs
+
+  backend-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: postgres
+          POSTGRES_USER: simulation_platform
+          POSTGRES_PASSWORD: local-development-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U simulation_platform -d postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: nanasarf/Mr-Chairman-backend
+          ref: 281ed68f40b83bf2970c08c0690f94c037a606c4
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Credit-crisis model parity and scoring
+        run: dotnet test tests/Tests.Unit/Tests.Unit.csproj --configuration Release --filter FullyQualifiedName~DecisionScenarioTests --logger "console;verbosity=normal"
+      - name: Database-backed professor/student practice isolation
+        run: dotnet test tests/Tests.Integration/Tests.Integration.csproj --configuration Release --filter FullyQualifiedName~ChairmanPracticeTests --logger "console;verbosity=normal"
