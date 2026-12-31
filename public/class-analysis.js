@@ -14,7 +14,7 @@ function analyzeClass({rules,live,macroShocks,votes,scores={}}){
     if(!ballots.has(vote.student))ballots.set(vote.student,[])
     ballots.get(vote.student).push(vote)
   }
-  const runs=[]
+  const runs=[],participants=[]
   let skipped=0
   for(const [id,choices] of ballots){
     choices.sort((a,b)=>a.meeting-b.meeting)
@@ -29,6 +29,7 @@ function analyzeClass({rules,live,macroShocks,votes,scores={}}){
     const neighborhood=scenario.neighborhood(replay.history)
     const markets=scenario.markets.path(replay.history)
     const spillovers=scenario.spillovers.path(replay.history)
+    const individual=[]
     replay.history.forEach((state,i)=>{
       const m=meetings[i]
       m.count++
@@ -37,12 +38,12 @@ function analyzeClass({rules,live,macroShocks,votes,scores={}}){
       m.hits+=Number(state.forecast===state.outcome)
       m.target+=state.target
       const r=m.reactions,local=neighborhood[i],market=markets[i],spill=spillovers[i]
-      r.financed+=Number(state.affordable)
-      r.shifts+=Number(local.shift)
-      r.spent+=local.cafe.spent;r.saved+=local.cafe.saved;r.cafeSales+=local.cafe.sales
-      r.stockReturn+=market.change;r.bondYield+=market.yieldBp
-      if(spill){r.governmentCount++;r.support+=spill.support}
-      if(spill?.trade){r.tradeCount++;r.netTrade+=spill.net}
+      const reaction={financed:Number(state.affordable),shifts:Number(local.shift),
+        spent:local.cafe.spent,saved:local.cafe.saved,cafeSales:local.cafe.sales,
+        stockReturn:market.change,bondYield:market.yieldBp,governmentCount:Number(!!spill),
+        support:spill?.support??0,tradeCount:Number(!!spill?.trade),netTrade:spill?.net??0}
+      for(const key of Object.keys(reaction))r[key]+=reaction[key]
+      individual.push({target:state.target,correct:state.forecast===state.outcome,reactions:reaction})
       // Group by the actual transmission path. Equal votes can have different outcomes.
       const margin=state.margin-state.previous.margin
       const policy=state.loan-state.previous.loan-margin
@@ -55,6 +56,7 @@ function analyzeClass({rules,live,macroShocks,votes,scores={}}){
       sample.count++
       if(state.forecast!==state.outcome)sample.misses++
     })
+    participants.push({id,complete:replay.complete,score:replay.complete?scores[id]:null,meetings:individual})
     if(!replay.complete)continue
     // The gradebook remains authoritative. Don't mix mismatched replays into the comparison.
 
@@ -77,7 +79,7 @@ function analyzeClass({rules,live,macroShocks,votes,scores={}}){
         policy:average(runs.map(run=>run.path[q].policy[i]))}
     })
   })):[]
-  return {meetings,quarters,skipped,score:runs.length?average(runs.map(r=>r.score)):null,
+  return {meetings,quarters,participants,skipped,score:runs.length?average(runs.map(r=>r.score)):null,
     students:runs.map(r=>({id:r.id,values:r.path.map(p=>p.model)}))}
 }
 
