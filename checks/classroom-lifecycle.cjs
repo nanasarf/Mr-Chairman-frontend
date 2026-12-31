@@ -74,9 +74,9 @@ async function request(path, {token, method = 'GET', body, status = 200} = {}) {
     await teacherFrame.locator('#launch').click();
     const assignment = teacher.getByRole('dialog', {name: 'Assign simulation', exact: true});
     await expect(assignment).toBeVisible();
-    await assignment.getByLabel('Start', {exact: true}).selectOption('8');
-    await assignment.getByLabel('End', {exact: true}).selectOption('9');
-    await assignment.getByLabel('Rate decisions', {exact: true}).selectOption('31');
+    await assignment.getByRole('combobox', {name: /^Start/}).selectOption('8');
+    await assignment.getByRole('combobox', {name: /^End/}).selectOption('9');
+    await assignment.getByRole('combobox', {name: /^Rate decisions/}).selectOption('31');
     await assignment.getByRole('button', {name: 'Assign simulation', exact: true}).click();
     await expect(assignment).not.toBeVisible();
     assert.equal((await mine()).enabled, true);
@@ -128,7 +128,7 @@ async function request(path, {token, method = 'GET', body, status = 200} = {}) {
     assert.equal(completed.score, 2);
 
     await teacher.reload();
-    await teacher.getByLabel('Review participant outcomes', {exact: true}).selectOption(pupil.id);
+    await teacher.getByRole('combobox', {name: /^Review participant outcomes/}).selectOption(pupil.id);
     await expect(teacher.getByRole('region', {name: 'Individual participant consequences'})).toContainText('Forecast score 2 / 2');
     const results = await request(root + '/results', {token: teacherToken});
     assert.equal(results.scores[pupil.id], 2);
