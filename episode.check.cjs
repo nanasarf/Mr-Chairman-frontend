@@ -1008,3 +1008,64 @@ console.log('Workbook restoration, save ordering and stale-tab protection passed
  assert.equal(sent.length,snapshot)
  console.log('Waterfront rendering, conditional trade, replay and score isolation passed across 210 timelines')
 }
+
+
+{
+ const trace=evaluate('districtTrace')
+ const count=sent.length
+ for(let first=1;first<=14;first++)for(let last=first;last<=14;last++){
+  const setup=configure({first,last,policy:31})
+  for(const model of [setup,setup.stress]){
+   const votes=model.rounds.map(r=>({move:0,forecast:1,purchases:r.qe?true:null}))
+   const before=model.replay(votes)
+   before.history.forEach((row,i)=>{
+    const rows=before.history.slice(0,i+1),html=trace(model,rows)
+    assert.doesNotMatch(html,/undefined|NaN|Infinity/)
+    for(const id of ['bank','shop','saver','household','cafe','markets'])assert.ok(html.includes('data-participant="'+id+'"'))
+    assert.equal(html.includes('data-participant="government"'),first+i>=8)
+    assert.equal(html.includes('data-participant="trade"'),first+i>=9)
+    assert.ok(html.includes(cashForTest(row.annualLoan)))
+    assert.equal(html,trace(model,model.run(votes.slice(0,i+1))))
+   })
+   assert.deepEqual(model.replay(votes),before)
+  }
+ }
+ assert.equal(trace(configure({}),[]),'')
+ assert.equal(sent.length,count)
+ console.log('Participant cause-and-effect traces, conditional actors, prefix replay and grade isolation passed across 210 timelines')
+ function cashForTest(n){return evaluate('cash') (n)}
+}
+
+{
+ const select=evaluate('selectDistrict'),update=evaluate('updateDistrict')
+ const events=[]
+ const summary={focus:options=>events.push(['focus',options.preventScroll])}
+ const household={dataset:{participant:'household'},open:false,querySelector:()=>summary,
+  scrollIntoView:options=>events.push(['scroll',options.block])}
+ const panel={querySelectorAll:()=>[household]}
+ const link={closest:()=>({nextElementSibling:panel})}
+ select(link,'household')
+ assert.equal(household.open,true)
+ assert.deepEqual(events.map(e=>e[0]),['focus','scroll'])
+ assert.equal(events[0][1],true)
+ select(link,'missing')
+ assert.equal(events.length,2)
+ select(null,'household')
+ select({closest:()=>null},'household')
+ select({closest:()=>({nextElementSibling:null})},'household')
+ const replacement=[{dataset:{participant:'household'},open:false},{dataset:{participant:'shop'},open:true}]
+ let replaced=false
+ const root={querySelector:()=>null,
+  querySelectorAll:selector=>selector.includes('[open]')?[household]:replacement,
+  set innerHTML(html){assert.equal(html,'updated scene');replaced=true}}
+ update(root,'updated scene')
+ assert.equal(replaced,true)
+ assert.deepEqual(replacement.map(n=>n.open),[true,false])
+ const model=configure({first:8,last:9,policy:31})
+ const rows=model.run([{move:0,forecast:1},{move:0,forecast:1}])
+ const render=evaluate('district')
+ assert.equal((render(model,rows).match(/class="district-hotspot"/g)||[]).length,5)
+ assert.equal((render(model,rows.slice(0,1)).match(/class="district-hotspot"/g)||[]).length,4)
+ assert.ok(render(model,rows).includes('role="group"'))
+ console.log('Scene selection, focus transfer, expanded panel replay and conditional hotspots passed')
+}
