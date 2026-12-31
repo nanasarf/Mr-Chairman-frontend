@@ -969,6 +969,32 @@ function reactionReason(node){
 }
 // A single meeting in the fictional district. Replays only provide the prefix
 // ending at the selected vote. No timers, mutable animation state or network.
+function districtTrace(model,rows){
+ if(!rows.length)return ''
+ const row=rows.at(-1),local=model.neighborhood(rows).at(-1),c=local.cafe
+ const market=model.markets.path(rows).at(-1),spill=model.spillovers?.path(rows).at(-1)
+ const round=model.rounds[rows.length-1]
+ const vote=`Your rate ${rate(row.target)} · move ${signed(row.move)} bp.`
+ const bank=`Bank quote ${pct(row.loan)}. Half this vote (${signed(row.move/2)} bp), half the earlier vote (${signed((row.previous.move??0)/2)} bp), and the margin change (${signed(row.margin-row.previous.margin)} bp) explain the change from the previous quote.`
+ const chains=[
+  ['bank','Bank',[vote,bank]],
+  ['shop','Print works',[vote,bank,`Annual interest ${cash(row.annualLoan)} against a $7,000 budget. ${row.affordable?'Financing fits.':'Financing exceeds the budget.'}`,`${local.orders} orders; at least two and affordable financing are required for an extra shift. ${shiftLabel(local)}.`]],
+  ['saver','Retiree',[vote,`Deposit rate ${pct(row.deposit)} pays ${cash(row.annualSaving)} annually on $50,000.`,`At least $1,000 in annual interest adds one print order. ${local.saver?'That order is present.':'That order is absent.'}`]],
+  ['household','Household',[`Earlier print and café shifts add ${cash(c.wages)} to this week’s $80 budget.`,`The household reserves ${cash(c.reserve)}. Deposit rates and any unemployment shock affect this reserve.`,`At ${cash(c.price)} per meal it wants ${c.wanted} meals; available café seats limit purchases to ${c.meals}.`,`${cash(c.spent)} spent and ${cash(c.saved)} saved from ${cash(c.budget)} available.`]],
+  ['cafe','Café',[`Household buys ${c.meals} meals; ${c.other} other diners get priority.`,`${c.sales} of ${c.seats} seats filled. ${c.helper?'Ten or more diners book a helper for next time.':'Fewer than ten diners leave the owner working alone.'}`,`Next base price ${cash(c.nextPrice)} follows occupancy. ${c.invest?'Two sellouts and affordable credit add four seats next meeting.':c.expanded?'Earlier investment has added four seats.':'Expansion requires two consecutive sellouts and affordable credit.'}`]],
+  ['markets','Stock & bond markets',[vote,`Expected move ${signed(market.forecast)} bp; surprise ${signed(market.surprise)} bp. Changes in purchases also affect yields.`,`Yield ${pct(market.before)} → ${pct(market.yieldBp)}; the same $100 payoff has price $${market.prePrice.toFixed(2)} → $${market.price.toFixed(2)}.`,`Stocks: yield ${signed(market.policyReturn,3)}, credit risk ${signed(market.riskReturn,3)}, demand shock ${signed(market.demandReturn,3)} percentage points. Index ${market.stocks.toFixed(2)}.`]]
+ ]
+ if(spill)chains.push(['government','Government',[
+  `Policy, credit pressure, earlier demand and shocks produce a private demand gap of ${signed(spill.privateGap)} points.`,
+  `The shortfall rule produces ${spill.spending.toFixed(2)} spending and ${spill.taxCut.toFixed(2)} tax relief points.`,
+  `Households spend 80% of tax relief. Total fiscal support ${spill.support.toFixed(2)}; domestic demand ${spill.domestic.toFixed(2)}.`]])
+ if(spill?.trade){const t=spill.trade;chains.push(['trade','Trading partner',[
+  `Earlier imports produce a partner demand gap of ${signed(t.foreignGap)}. Its rate move is ${signed(t.foreignMove)} bp.`,
+  `Relative rate moves, purchases and the earlier dollar level produce dollar index ${t.dollar.toFixed(2)}.`,
+  `Partner demand and the dollar produce exports ${t.exports.toFixed(2)}. Domestic demand and the dollar produce imports ${t.imports.toFixed(2)}.`,
+  `Net trade adds ${signed(spill.net)} demand points. Combined demand ${spill.demand.toFixed(2)}.`]])}
+ return `<section class="district-trace" aria-label="Explore cause and effect"><h4>Why did they react?</h4><p>Select a participant · ${round.date} · Fictional, ungraded model</p>${chains.map(([id,label,steps])=>`<details data-participant="${id}"><summary>${label}</summary><ol>${steps.map(step=>`<li>${step}</li>`).join('')}</ol></details>`).join('')}<small>Earlier shifts and foreign responses arrive in a later meeting. This view explains only the selected replay prefix.</small></section>`
+}
 function district(model,rows){
  const local=model.neighborhood?.(rows).at(-1)
  if(!local?.cafe||!model.markets)return ''
@@ -1009,7 +1035,7 @@ function district(model,rows){
  const summary=`${local.orders} print orders. ${shift}. Household spent ${cash(c.spent)}. Café served ${c.sales} of ${c.seats} seats. Stocks ${signed(m.change,3)}%.${trade?' Export index '+trade.exports.toFixed(2)+', import index '+trade.imports.toFixed(2)+'.':''}`
  return `<figure class="district">
  <div class="district-scroll" role="region" aria-label="Neighborhood scene" tabindex="0">
- <svg viewBox="0 0 960 ${trade?328:262}" role="img" aria-label="${summary}" xmlns="http://www.w3.org/2000/svg">
+ <svg viewBox="0 0 960 ${trade?328:262}" role="group" aria-label="${summary}" xmlns="http://www.w3.org/2000/svg">
  <defs><linearGradient id="district-sky" x2="0" y2="1"><stop stop-color="#393057"/><stop offset=".44" stop-color="#ed765c"/><stop offset="1" stop-color="#ffda83"/></linearGradient>
  <linearGradient id="district-water" x2="0" y2="1"><stop stop-color="#245264"/><stop offset="1" stop-color="#0f223b"/></linearGradient></defs>
  ${rect(0,0,960,240,'url(#district-sky)')}<circle cx="574" cy="85" r="54" fill="#ffe69d"/>
@@ -1036,8 +1062,18 @@ function district(model,rows){
  ${trade?`${rect(0,262,960,66,'url(#district-water)')}${repeat(26,i=>rect(i*39,268+i*17%58,9+i%6*7,2,'#487687'))}
  ${vessel(223,300,1,trade.exports,teal)}${vessel(735,300,-1,trade.imports,rose)}
  ${title(106,304,'EXPORTS '+trade.exports.toFixed(2),24,teal)}${title(855,304,'IMPORTS '+trade.imports.toFixed(2),24,light)}`:''}
+ ${[['household','Household',0,80,170,144],['shop','Print works',175,101,204,123],['cafe','Café',390,99,256,125],['markets','Stock and bond markets',657,50,192,174],...(trade?[['trade','Trading partner',0,262,960,66]]:[])].map(([id,label,x,y,w,h])=>`<a href="#" class="district-hotspot" aria-label="Explore ${label}" onclick="event.preventDefault();selectDistrict(this,'${id}')"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6"/></a>`).join('')}
  </svg></div>
- <figcaption><button class="district-zoom" type="button" aria-expanded="false" onclick="zoomDistrict(this)">Zoom in</button>${model.rounds[rows.length-1].date} · Classroom model${trade?' · Trade indices start at 100':''}</figcaption></figure>`
+ <figcaption><button class="district-zoom" type="button" aria-expanded="false" onclick="zoomDistrict(this)">Zoom in</button>${model.rounds[rows.length-1].date} · Classroom model${trade?' · Trade indices start at 100':''}</figcaption></figure>${districtTrace(model,rows)}`
+}
+function selectDistrict(link,id){
+ const panel=link?.closest('.district')?.nextElementSibling
+ if(!panel)return
+ const details=Array.from(panel.querySelectorAll('details')).find(node=>node.dataset.participant===id)
+ if(!details)return
+ details.open=true
+ details.querySelector('summary')?.focus({preventScroll:true})
+ details.scrollIntoView({block:'nearest',behavior:'instant'})
 }
 function zoomDistrict(button){
  const figure=button.closest('.district')
@@ -1046,9 +1082,11 @@ function zoomDistrict(button){
  button.textContent=large?'Fit scene':'Zoom in'
 }
 function updateDistrict(root,html){
+ const expanded=Array.from(root.querySelectorAll('.district-trace details[open]'),node=>node.dataset.participant)
  const old=root.querySelector('.district.is-large .district-scroll')
  const offset=old?.scrollLeft
  root.innerHTML=html
+ root.querySelectorAll('.district-trace details').forEach(node=>{node.open=expanded.includes(node.dataset.participant)})
  if(old&&root.querySelector('.district-zoom')){
    zoomDistrict(root.querySelector('.district-zoom'))
    root.querySelector('.district-scroll').scrollLeft=offset
@@ -1522,3 +1560,4 @@ function inspectQuarter(){
  const buttons=[...document.querySelectorAll('.metric-buttons button')]
  plotMetric(buttons.findIndex(b=>b.getAttribute('aria-pressed')==='true'))
 }
+
